@@ -33,3 +33,21 @@ public sealed partial class ActionDoAfterEvent : DoAfterEvent
 
     public override DoAfterEvent Clone() => this;
 }
+
+/// <summary>
+/// Raised on an instant action after a status-effect delay DoAfter completes.
+/// </summary>
+[Serializable, NetSerializable]
+public sealed partial class InstantActionDoAfterEvent : DoAfterEvent
+{
+    public readonly NetEntity Performer;
+    public readonly RequestPerformActionEvent Input;
+
+    public InstantActionDoAfterEvent(NetEntity performer, RequestPerformActionEvent input)
+    {
+        Performer = performer;
+        Input = input;
+    }
+
+    public override DoAfterEvent Clone() => this;
+}

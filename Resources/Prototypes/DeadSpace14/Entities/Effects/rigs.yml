@@ -24,6 +24,8 @@
     impactRadius: 1.35
     moveSpeedMultiplier: 0.25
     attackRateMultiplier: 0.35
+    doAfterDelayMultiplier: 3
+    minimumActionDelay: 0.85
     impactEffect: DS14StasisImpactEffect
     impactSound:
       path: /Audio/DeadSpace14/Items/Rigs/stasis_loop.ogg

@@ -3,9 +3,13 @@
 using System.Numerics;
 using Content.Goobstation.Shared.ModSuits;
 using Content.Goobstation.Shared.ModSuits.Systems;
+using Content.Shared._Shitmed.DoAfter;
+using Content.Shared.DoAfter;
+using Content.Shared.Interaction;
 using Content.Shared.Mobs.Components;
 using Content.Shared.Movement.Systems;
 using Content.Shared.Projectiles;
+using Content.Shared.Tag;
 using Content.Shared.Weapons.Melee.Events;
 using Content.Shared.Weapons.Ranged.Systems;
 using Robust.Shared.Audio.Systems;
@@ -15,6 +19,7 @@ using Robust.Shared.Physics;
 using Robust.Shared.Physics.Components;
 using Robust.Shared.Physics.Events;
 using Robust.Shared.Physics.Systems;
+using Robust.Shared.Prototypes;
 using Robust.Shared.Spawners;
 using Robust.Shared.Timing;
 
@@ -25,18 +30,25 @@ namespace Content.DeadSpace14.Shared.Rigs;
 /// </summary>
 public sealed partial class SharedDS14RigStasisSystem : EntitySystem
 {
+    private static readonly ProtoId<TagPrototype> InstantDoAftersTag = "InstantDoAfters";
+    private static readonly Color StasisBarColor = new(0.24f, 0.90f, 1f, 1f);
+
     [Dependency] private IGameTiming _timing = default!;
     [Dependency] private INetManager _net = default!;
     [Dependency] private EntityLookupSystem _lookup = default!;
     [Dependency] private ModSuitSystem _modSuit = default!;
     [Dependency] private MovementSpeedModifierSystem _movementSpeed = default!;
     [Dependency] private SharedAudioSystem _audio = default!;
+    [Dependency] private SharedDoAfterSystem _doAfter = default!;
     [Dependency] private SharedGunSystem _gun = default!;
+    [Dependency] private SharedInteractionSystem _interaction = default!;
     [Dependency] private SharedPhysicsSystem _physics = default!;
     [Dependency] private SharedTransformSystem _transform = default!;
+    [Dependency] private TagSystem _tag = default!;
 
     private readonly HashSet<EntityUid> _stasisTargets = new();
     private readonly List<EntityUid> _expired = new();
+    private readonly HashSet<EntityUid> _bypassUsers = new();
 
     public override void Initialize()
     {
@@ -52,6 +64,10 @@ public sealed partial class SharedDS14RigStasisSystem : EntitySystem
         SubscribeLocalEvent<DS14StasisedComponent, ComponentShutdown>(OnStasisShutdown);
         SubscribeLocalEvent<DS14StasisedComponent, RefreshMovementSpeedModifiersEvent>(OnRefreshSpeed);
         SubscribeLocalEvent<DS14StasisedComponent, GetMeleeAttackRateEvent>(OnGetAttackRate);
+        SubscribeLocalEvent<DS14StasisedComponent, GetDoAfterDelayMultiplierEvent>(OnGetDoAfterDelayMultiplier);
+        SubscribeLocalEvent<DS14StasisedComponent, BeforeUserInteractionAttemptEvent>(OnBeforeUserInteractionAttempt);
+
+        SubscribeLocalEvent<DoAfterComponent, DS14StasisDelayedActionDoAfterEvent>(OnStasisDelayedActionDoAfter);
     }
 
     private void OnStasisAction(Entity<DS14RigStasisModuleComponent> ent, ref DS14RigStasisActionEvent args)
@@ -114,6 +130,8 @@ public sealed partial class SharedDS14RigStasisSystem : EntitySystem
             boltComp.ImpactRadius = module.Comp.ImpactRadius;
             boltComp.MoveSpeedMultiplier = module.Comp.MoveSpeedMultiplier;
             boltComp.AttackRateMultiplier = module.Comp.AttackRateMultiplier;
+            boltComp.DoAfterDelayMultiplier = module.Comp.DoAfterDelayMultiplier;
+            boltComp.MinimumActionDelay = module.Comp.MinimumActionDelay;
             boltComp.ImpactSound = module.Comp.HitLoopSound ?? boltComp.ImpactSound;
         }
 
@@ -165,7 +183,13 @@ public sealed partial class SharedDS14RigStasisSystem : EntitySystem
 
             if (HasComp<MobStateComponent>(target))
             {
-                ApplyStasis(target, ent.Comp.Duration, ent.Comp.MoveSpeedMultiplier, ent.Comp.AttackRateMultiplier);
+                ApplyStasis(
+                    target,
+                    ent.Comp.Duration,
+                    ent.Comp.MoveSpeedMultiplier,
+                    ent.Comp.AttackRateMultiplier,
+                    ent.Comp.DoAfterDelayMultiplier,
+                    ent.Comp.MinimumActionDelay);
                 continue;
             }
 
@@ -183,12 +207,20 @@ public sealed partial class SharedDS14RigStasisSystem : EntitySystem
     /// <summary>
     /// Applies or refreshes the stasis slowdown effect on a target entity.
     /// </summary>
-    public void ApplyStasis(EntityUid target, float durationSeconds, float moveSpeedMultiplier, float attackRateMultiplier)
+    public void ApplyStasis(
+        EntityUid target,
+        float durationSeconds,
+        float moveSpeedMultiplier,
+        float attackRateMultiplier,
+        float doAfterDelayMultiplier = 3f,
+        float minimumActionDelay = 0.85f)
     {
         var comp = EnsureComp<DS14StasisedComponent>(target);
         comp.EndTime = _timing.CurTime + TimeSpan.FromSeconds(durationSeconds);
         comp.MoveSpeedMultiplier = moveSpeedMultiplier;
         comp.AttackRateMultiplier = attackRateMultiplier;
+        comp.DoAfterDelayMultiplier = doAfterDelayMultiplier;
+        comp.MinimumActionDelay = minimumActionDelay;
         Dirty(target, comp);
         _movementSpeed.RefreshMovementSpeedModifiers(target);
     }
@@ -221,6 +253,133 @@ public sealed partial class SharedDS14RigStasisSystem : EntitySystem
             return;
 
         args.Multipliers *= ent.Comp.AttackRateMultiplier;
+    }
+
+    private void OnGetDoAfterDelayMultiplier(Entity<DS14StasisedComponent> ent, ref GetDoAfterDelayMultiplierEvent args)
+    {
+        if (ent.Comp.LifeStage >= ComponentLifeStage.Stopping)
+            return;
+
+        args.Multiplier *= ent.Comp.DoAfterDelayMultiplier;
+        args.ColorOverride ??= StasisBarColor;
+
+        if (!_bypassUsers.Contains(ent.Owner) && ent.Comp.MinimumActionDelay > 0f)
+        {
+            var minDelay = TimeSpan.FromSeconds(ent.Comp.MinimumActionDelay);
+            if (minDelay > args.MinimumDelay)
+                args.MinimumDelay = minDelay;
+        }
+    }
+
+    private void OnBeforeUserInteractionAttempt(Entity<DS14StasisedComponent> ent, ref BeforeUserInteractionAttemptEvent args)
+    {
+        if (args.Handled
+            || ent.Comp.LifeStage >= ComponentLifeStage.Stopping
+            || _bypassUsers.Contains(ent.Owner)
+            || ent.Comp.MinimumActionDelay <= 0f
+            || _tag.HasTag(ent.Owner, InstantDoAftersTag)
+            || !HasComp<DoAfterComponent>(ent.Owner))
+        {
+            return;
+        }
+
+        // Prevent un-gated execution while stasised even if a duplicate DoAfter blocks starting a second bar.
+        args.Handled = true;
+
+        var needHand = args.Kind is UserInteractionKind.UseInHand or UserInteractionKind.InteractUsing;
+        var delayEv = new DS14StasisDelayedActionDoAfterEvent(
+            args.Kind,
+            GetNetEntity(args.Target),
+            GetNetEntity(args.Used),
+            GetNetCoordinates(args.ClickLocation),
+            args.CheckCanInteract,
+            args.CheckCanUse,
+            args.CheckUseDelay,
+            args.CheckAccess);
+
+        var doAfterArgs = new DoAfterArgs(
+            EntityManager,
+            ent.Owner,
+            TimeSpan.FromSeconds(ent.Comp.MinimumActionDelay),
+            delayEv,
+            ent.Owner,
+            args.Target,
+            args.Used)
+        {
+            MultiplyDelay = false,
+            ColorOverride = StasisBarColor,
+            NeedHand = needHand,
+            BreakOnHandChange = needHand,
+            BreakOnDropItem = needHand,
+            BreakOnMove = false,
+            RequireCanInteract = args.CheckCanInteract,
+            DuplicateCondition = DuplicateConditions.SameEvent,
+            BlockDuplicate = true,
+            CancelDuplicate = false,
+        };
+
+        _doAfter.TryStartDoAfter(doAfterArgs);
+    }
+
+    private void OnStasisDelayedActionDoAfter(Entity<DoAfterComponent> ent, ref DS14StasisDelayedActionDoAfterEvent args)
+    {
+        if (args.Handled || args.Cancelled)
+            return;
+
+        args.Handled = true;
+        var user = args.User;
+        if (TerminatingOrDeleted(user))
+            return;
+
+        EntityUid? target = TryGetEntity(args.ActionTarget, out var parsedTarget) ? parsedTarget : null;
+        EntityUid? used = TryGetEntity(args.ActionUsed, out var parsedUsed) ? parsedUsed : null;
+
+        if (!_bypassUsers.Add(user))
+            return;
+
+        try
+        {
+            switch (args.Kind)
+            {
+                case UserInteractionKind.InteractHand:
+                    if (target is { } handTarget && Exists(handTarget))
+                        _interaction.InteractHand(user, handTarget);
+                    break;
+
+                case UserInteractionKind.InteractUsing:
+                    if (used is { } interactUsed && Exists(interactUsed)
+                        && target is { } interactTarget && Exists(interactTarget))
+                    {
+                        var coords = TryGetEntity(args.ClickLocation.NetEntity, out _)
+                            ? GetCoordinates(args.ClickLocation)
+                            : Transform(interactTarget).Coordinates;
+                        if (!coords.IsValid(EntityManager))
+                            coords = Transform(interactTarget).Coordinates;
+
+                        _interaction.InteractUsing(user, interactUsed, interactTarget, coords, args.CheckCanInteract, args.CheckCanUse);
+                    }
+                    break;
+
+                case UserInteractionKind.UseInHand:
+                    if (used is { } handUsed && Exists(handUsed))
+                        _interaction.UseInHandInteraction(user, handUsed, args.CheckCanUse, args.CheckCanInteract, args.CheckUseDelay);
+                    break;
+
+                case UserInteractionKind.ActivateInWorld:
+                    if (target is { } activateTarget && Exists(activateTarget))
+                        _interaction.InteractionActivate(user, activateTarget, args.CheckCanInteract, args.CheckUseDelay, args.CheckAccess);
+                    break;
+
+                case UserInteractionKind.AltInteract:
+                    if (target is { } altTarget && Exists(altTarget))
+                        _interaction.AltInteract(user, altTarget);
+                    break;
+            }
+        }
+        finally
+        {
+            _bypassUsers.Remove(user);
+        }
     }
 
     public override void Update(float frameTime)

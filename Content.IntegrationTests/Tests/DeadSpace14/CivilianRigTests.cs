@@ -820,4 +820,266 @@ public sealed class CivilianRigInteractionTests : InteractionTest
             Assert.That(cSpriteSys.LayerMapTryGet((cDummy, cSprite), "ds14-stasis-field", out _, false), Is.False);
         });
     }
+
+    [Test]
+    public async Task TestRigStasisDelaysDoAftersAndGatesSelfActions()
+    {
+        var invSys = Server.System<InventorySystem>();
+        var modSuitSys = Server.System<ModSuitSystem>();
+        var stasisSys = Server.System<SharedDS14RigStasisSystem>();
+
+        // 1. Before stasis: instant actions and zero-delay self clothing equips execute immediately with no DoAfter bar.
+        var flashlightNet = await PlaceInHands("FlashlightLantern");
+        var sFlashlight = SEntMan.GetEntity(flashlightNet);
+
+        await UseInHand();
+        await RunTicks(3);
+
+        await Server.WaitAssertion(() =>
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(SEntMan.GetComponent<Content.Shared.Light.Components.HandheldLightComponent>(sFlashlight).Activated, Is.True,
+                    "Flashlight should toggle immediately when player is not stasised.");
+                Assert.That(ActiveDoAfters.Any(), Is.False);
+            });
+        });
+
+        var hatNet = await PlaceInHands("ClothingHeadHatGreyFlatcap");
+        var sHat = SEntMan.GetEntity(hatNet);
+
+        await UseInHand();
+        await RunTicks(3);
+
+        await Server.WaitPost(() =>
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(invSys.TryGetSlotEntity(SPlayer, "head", out var wornHat) && wornHat == sHat, Is.True,
+                    "Zero-delay headgear should quick-equip immediately outside stasis.");
+                Assert.That(ActiveDoAfters.Any(), Is.False);
+            });
+
+            Assert.That(invSys.TryUnequip(SPlayer, SPlayer, "head", out var removedHat, predicted: true, checkDoafter: true), Is.True);
+            Assert.That(removedHat, Is.EqualTo(sHat));
+            Assert.That(ActiveDoAfters.Any(), Is.False);
+        });
+
+        // Measure baseline DoAfter delay on this mob before stasis (Shitmed body parts/traits may already scale base delay).
+        var sRig = await SpawnEntity(CivilianRigTests.ArmoredRigProto, SEntMan.GetCoordinates(PlayerCoords));
+        TimeSpan baselineRigDelay = TimeSpan.Zero;
+        await Server.WaitPost(() =>
+        {
+            Assert.That(HandSys.TryPickup(SPlayer, sRig), Is.True);
+            Assert.That(invSys.TryEquip(SPlayer, SPlayer, sRig, "back", predicted: true, checkDoafter: true), Is.False);
+            Assert.That(ActiveDoAfters.Count(), Is.EqualTo(1));
+            baselineRigDelay = ActiveDoAfters.Single().Args.Delay;
+            Assert.That(baselineRigDelay, Is.GreaterThan(TimeSpan.Zero));
+        });
+        await CancelDoAfters();
+
+        // 2. Apply stasis to the player.
+        await Server.WaitPost(() =>
+        {
+            stasisSys.ApplyStasis(SPlayer, 30f, 0.25f, 0.35f, doAfterDelayMultiplier: 3f, minimumActionDelay: 0.85f);
+        });
+        await RunTicks(3);
+
+        // 2a. Existing non-zero DoAfters are multiplied 3x relative to baseline and tinted cyan.
+        await Server.WaitPost(() =>
+        {
+            Assert.That(invSys.TryEquip(SPlayer, SPlayer, sRig, "back", predicted: true, checkDoafter: true), Is.False);
+            Assert.That(ActiveDoAfters.Count(), Is.EqualTo(1));
+
+            var rigDoAfter = ActiveDoAfters.Single();
+            Assert.Multiple(() =>
+            {
+                Assert.That(rigDoAfter.Args.Delay.TotalSeconds, Is.EqualTo(baselineRigDelay.TotalSeconds * 3.0).Within(0.05));
+                Assert.That(rigDoAfter.Args.ColorOverride, Is.Not.Null);
+            });
+        });
+        await CancelDoAfters();
+        await Server.WaitPost(() =>
+        {
+            Assert.That(HandSys.TryDrop(SPlayer, checkActionBlocker: false), Is.True);
+        });
+
+        // 2b. Instant in-hand toggle action now creates a stasis DoAfter bar first and completes after waiting.
+        flashlightNet = await PlaceInHands("FlashlightLantern");
+        sFlashlight = SEntMan.GetEntity(flashlightNet);
+        await UseInHand();
+        await RunTicks(2);
+
+        await Server.WaitAssertion(() =>
+        {
+            Assert.That(SEntMan.GetComponent<Content.Shared.Light.Components.HandheldLightComponent>(sFlashlight).Activated, Is.False,
+                "Flashlight must not toggle immediately while stasised.");
+            Assert.That(ActiveDoAfters.Count(), Is.EqualTo(1));
+            Assert.That(ActiveDoAfters.Single().Args.Event, Is.TypeOf<DS14StasisDelayedActionDoAfterEvent>());
+            Assert.That(ActiveDoAfters.Single().Args.Delay.TotalSeconds, Is.EqualTo(0.85).Within(0.05));
+        });
+
+        await AwaitDoAfters();
+
+        await Server.WaitAssertion(() =>
+        {
+            Assert.That(SEntMan.GetComponent<Content.Shared.Light.Components.HandheldLightComponent>(sFlashlight).Activated, Is.True,
+                "Flashlight should toggle once the stasis action DoAfter completes.");
+        });
+
+        // 2c. Self-equipping & self-unequipping zero-delay clothing (QuickEquip & inventory slot unequip) show a bar.
+        hatNet = await PlaceInHands("ClothingHeadHatGreyFlatcap");
+        sHat = SEntMan.GetEntity(hatNet);
+        await UseInHand();
+        await RunTicks(2);
+
+        await Server.WaitAssertion(() =>
+        {
+            Assert.That(invSys.TryGetSlotEntity(SPlayer, "head", out _), Is.False,
+                "Hat should wait for the stasis DoAfter bar before equipping.");
+            Assert.That(ActiveDoAfters.Count(), Is.EqualTo(1));
+            Assert.That(ActiveDoAfters.Single().Args.Event, Is.TypeOf<DS14StasisDelayedActionDoAfterEvent>());
+        });
+
+        await AwaitDoAfters();
+
+        await Server.WaitAssertion(() =>
+        {
+            Assert.That(invSys.TryGetSlotEntity(SPlayer, "head", out var wornHat) && wornHat == sHat, Is.True);
+            Assert.That(ActiveDoAfters.Any(), Is.False);
+        });
+
+        await Server.WaitPost(() =>
+        {
+            Assert.That(invSys.TryUnequip(SPlayer, SPlayer, "head", out _, predicted: true, checkDoafter: true), Is.False);
+            Assert.That(ActiveDoAfters.Count(), Is.EqualTo(1));
+            Assert.That(ActiveDoAfters.Single().Args.Event, Is.TypeOf<Content.Shared.Inventory.SlotUnequipDoAfterEvent>());
+            Assert.That(ActiveDoAfters.Single().Args.Delay.TotalSeconds, Is.EqualTo(0.85).Within(0.05));
+        });
+
+        await AwaitDoAfters();
+
+        await Server.WaitAssertion(() =>
+        {
+            Assert.That(invSys.TryGetSlotEntity(SPlayer, "head", out _), Is.False,
+                "Hat should be unequipped after the stasis unequip DoAfter completes.");
+        });
+
+        // 2d. Clicking self with a held item (HandheldHealthAnalyzer) and pressing E (InteractionActivate) gate behind stasis DoAfters.
+        var analyzerNet = await PlaceInHands("HandheldHealthAnalyzer", enableToggleable: false);
+        var sAnalyzer = SEntMan.GetEntity(analyzerNet);
+
+        await Server.WaitPost(() =>
+        {
+            // Pressing E (InteractionActivate) toggles ItemToggle behind a single stasis DoAfter bar.
+            Assert.That(ItemToggleSys.IsActivated(sAnalyzer), Is.False);
+            Assert.That(InteractSys.InteractionActivate(SPlayer, sAnalyzer), Is.True);
+            Assert.That(ActiveDoAfters.Count(), Is.EqualTo(1));
+            Assert.That(ActiveDoAfters.Single().Args.Event, Is.TypeOf<DS14StasisDelayedActionDoAfterEvent>());
+            Assert.That(ItemToggleSys.IsActivated(sAnalyzer), Is.False);
+        });
+
+        await AwaitDoAfters();
+
+        await Server.WaitPost(() =>
+        {
+            Assert.That(ItemToggleSys.IsActivated(sAnalyzer), Is.True,
+                "Activating held item should complete after the stasis DoAfter completes.");
+            Assert.That(ActiveDoAfters.Any(), Is.False);
+
+            // Clicking self with held item (InteractUsing) also gates behind a stasis DoAfter and blocks spam clicks.
+            var coords = SEntMan.GetComponent<TransformComponent>(SPlayer).Coordinates;
+            Assert.That(InteractSys.InteractUsing(SPlayer, sAnalyzer, SPlayer, coords), Is.True);
+            Assert.That(InteractSys.InteractUsing(SPlayer, sAnalyzer, SPlayer, coords), Is.True);
+            Assert.That(ActiveDoAfters.Count(), Is.EqualTo(1));
+            Assert.That(ActiveDoAfters.Single().Args.Event, Is.TypeOf<DS14StasisDelayedActionDoAfterEvent>());
+            Assert.That(SUiSys.IsUiOpen(sAnalyzer, Content.Shared.MedicalScanner.HealthAnalyzerUiKey.Key, SPlayer), Is.False);
+        });
+
+        await AwaitDoAfters();
+
+        await Server.WaitPost(() =>
+        {
+            Assert.That(SUiSys.IsUiOpen(sAnalyzer, Content.Shared.MedicalScanner.HealthAnalyzerUiKey.Key, SPlayer), Is.True,
+                "Self-scan via InteractUsing should complete after the stasis DoAfter bar finishes.");
+            SUiSys.CloseUi(sAnalyzer, Content.Shared.MedicalScanner.HealthAnalyzerUiKey.Key, SPlayer);
+            Assert.That(ActiveDoAfters.Any(), Is.False);
+        });
+
+        // 2e. Physical hotbar actions (e.g. toggling RIG flashlight module) are also gated by a stasis action bar.
+        EntityUid flashlightAction = default;
+        EntityUid flashlightMod = default;
+        await Server.WaitPost(() =>
+        {
+            Assert.That(invSys.TryEquip(SPlayer, SPlayer, sRig, "back", force: true), Is.True);
+            var modSuit = SEntMan.GetComponent<ModSuitComponent>(sRig);
+            foreach (var mod in modSuit.ModulesContainer.ContainedEntities)
+            {
+                if (SEntMan.GetComponent<MetaDataComponent>(mod).EntityPrototype?.ID == "DS14RigModuleFlashlight")
+                {
+                    flashlightMod = mod;
+                    break;
+                }
+            }
+
+            Assert.That(flashlightMod, Is.Not.EqualTo(default(EntityUid)));
+            Assert.That(modSuitSys.TryToggleActivation((sRig, modSuit), SPlayer), Is.True);
+        });
+        await RunTicks(12);
+
+        await Server.WaitPost(() =>
+        {
+            var actionsComp = SEntMan.GetComponent<Content.Shared.Actions.Components.ActionsComponent>(SPlayer);
+            foreach (var act in actionsComp.Actions)
+            {
+                if (SEntMan.GetComponent<Content.Shared.Actions.Components.ActionComponent>(act).Container == flashlightMod)
+                {
+                    flashlightAction = act;
+                    break;
+                }
+            }
+
+            Assert.That(flashlightAction, Is.Not.EqualTo(default(EntityUid)));
+        });
+
+        var flashlightActionNet = SEntMan.GetNetEntity(flashlightAction);
+        await Client.WaitPost(() =>
+        {
+            CEntMan.EntityNetManager.SendSystemNetworkMessage(new Content.Shared.Actions.RequestPerformActionEvent(flashlightActionNet));
+        });
+        await RunTicks(3);
+
+        await Server.WaitAssertion(() =>
+        {
+            Assert.That(SEntMan.GetComponent<Content.Goobstation.Shared.ModSuits.Components.ModModuleComponent>(flashlightMod).Active, Is.False);
+            Assert.That(ActiveDoAfters.Count(), Is.EqualTo(1));
+            Assert.That(ActiveDoAfters.Single().Args.Event, Is.TypeOf<Content.Shared.Actions.Events.InstantActionDoAfterEvent>());
+        });
+
+        await AwaitDoAfters();
+
+        await Server.WaitAssertion(() =>
+        {
+            Assert.That(SEntMan.GetComponent<Content.Goobstation.Shared.ModSuits.Components.ModModuleComponent>(flashlightMod).Active, Is.True);
+        });
+
+        // 3. Clearing stasis restores immediate interactions with zero DoAfter bars.
+        await Server.WaitPost(() =>
+        {
+            SEntMan.RemoveComponent<DS14StasisedComponent>(SPlayer);
+        });
+        flashlightNet = await PlaceInHands("FlashlightLantern", enableToggleable: false);
+        sFlashlight = SEntMan.GetEntity(flashlightNet);
+        await UseInHand();
+        await RunTicks(3);
+
+        await Server.WaitAssertion(() =>
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(SEntMan.GetComponent<Content.Shared.Light.Components.HandheldLightComponent>(sFlashlight).Activated, Is.True);
+                Assert.That(ActiveDoAfters.Any(), Is.False);
+            });
+        });
+    }
 }

@@ -541,6 +541,16 @@ namespace Content.Shared.Interaction
             if (IsDeleted(user) || IsDeleted(target))
                 return false; // Goobstation
 
+            var preEv = new BeforeUserInteractionAttemptEvent(
+                user,
+                UserInteractionKind.InteractHand,
+                target,
+                null,
+                default);
+            RaiseLocalEvent(user, ref preEv);
+            if (preEv.Handled)
+                return true;
+
             var complexInteractions = _actionBlockerSystem.CanComplexInteract(user);
             if (!complexInteractions)
             {
@@ -1093,6 +1103,18 @@ namespace Content.Shared.Interaction
             if (checkCanUse && !_actionBlockerSystem.CanUseHeldEntity(user, used))
                 return false;
 
+            var preEv = new BeforeUserInteractionAttemptEvent(
+                user,
+                UserInteractionKind.InteractUsing,
+                target,
+                used,
+                clickLocation,
+                checkCanInteract,
+                checkCanUse);
+            RaiseLocalEvent(user, ref preEv);
+            if (preEv.Handled)
+                return true;
+
             _adminLogger.Add(
                 LogType.InteractUsing,
                 LogImpact.Low,
@@ -1220,6 +1242,20 @@ namespace Content.Shared.Interaction
             if (checkAccess && !IsAccessible(user, used))
                 return false;
 
+            var preEv = new BeforeUserInteractionAttemptEvent(
+                user,
+                UserInteractionKind.ActivateInWorld,
+                used,
+                null,
+                default,
+                checkCanInteract,
+                CheckCanUse: false,
+                checkUseDelay,
+                checkAccess);
+            RaiseLocalEvent(user, ref preEv);
+            if (preEv.Handled)
+                return true;
+
             complexInteractions ??= _actionBlockerSystem.CanComplexInteract(user);
             var activateMsg = new ActivateInWorldEvent(user, used, complexInteractions.Value);
             RaiseLocalEvent(used, activateMsg, true);
@@ -1277,6 +1313,19 @@ namespace Content.Shared.Interaction
             if (checkCanUse && !_actionBlockerSystem.CanUseHeldEntity(user, used))
                 return false;
 
+            var preEv = new BeforeUserInteractionAttemptEvent(
+                user,
+                UserInteractionKind.UseInHand,
+                null,
+                used,
+                default,
+                checkCanInteract,
+                checkCanUse,
+                checkUseDelay);
+            RaiseLocalEvent(user, ref preEv);
+            if (preEv.Handled)
+                return true;
+
             // Goobstation [
             var useAttemptEv = new UseInHandAttemptEvent(user);
             RaiseLocalEvent(used, useAttemptEv);
@@ -1314,6 +1363,16 @@ namespace Content.Shared.Interaction
 
             if (verbs.Count == 0)
                 return false;
+
+            var preEv = new BeforeUserInteractionAttemptEvent(
+                user,
+                UserInteractionKind.AltInteract,
+                target,
+                null,
+                default);
+            RaiseLocalEvent(user, ref preEv);
+            if (preEv.Handled)
+                return true;
 
             _verbSystem.ExecuteVerb(verbs.First(), user, target);
             return true;

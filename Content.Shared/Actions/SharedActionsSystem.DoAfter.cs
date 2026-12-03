@@ -1,4 +1,6 @@
-﻿using Content.Shared.Actions.Events;
+﻿using Content.Shared._Shitmed.DoAfter;
+using Content.Shared.Actions.Components;
+using Content.Shared.Actions.Events;
 using Content.Shared.DoAfter;
 
 namespace Content.Shared.Actions;
@@ -8,6 +10,47 @@ public abstract partial class SharedActionsSystem
     protected void InitializeActionDoAfter()
     {
         SubscribeLocalEvent<DoAfterArgsComponent, ActionDoAfterEvent>(OnActionDoAfter);
+        SubscribeLocalEvent<ActionComponent, InstantActionDoAfterEvent>(OnInstantActionDoAfter);
+    }
+
+    private bool TryStartInstantActionDelay(Entity<ActionComponent> action, Entity<DoAfterComponent> performer, RequestPerformActionEvent input)
+    {
+        var delayEv = new GetDoAfterDelayMultiplierEvent();
+        RaiseLocalEvent(performer.Owner, delayEv);
+        if (delayEv.MinimumDelay <= TimeSpan.Zero)
+            return false;
+
+        var doAfterArgs = new DoAfterArgs(
+            EntityManager,
+            performer.Owner,
+            delayEv.MinimumDelay,
+            new InstantActionDoAfterEvent(GetNetEntity(performer.Owner), input),
+            action.Owner,
+            performer.Owner)
+        {
+            MultiplyDelay = false,
+            ColorOverride = delayEv.ColorOverride,
+            BreakOnMove = false,
+            NeedHand = false,
+            RequireCanInteract = action.Comp.CheckCanInteract,
+            DuplicateCondition = DuplicateConditions.SameEvent,
+            BlockDuplicate = true,
+            CancelDuplicate = false,
+        };
+
+        _doAfter.TryStartDoAfter(doAfterArgs, performer.Comp);
+        return true;
+    }
+
+    private void OnInstantActionDoAfter(Entity<ActionComponent> ent, ref InstantActionDoAfterEvent args)
+    {
+        if (args.Handled || args.Cancelled)
+            return;
+
+        if (!TryGetEntity(args.Performer, out var performer))
+            return;
+
+        args.Handled = TryPerformAction(args.Input, performer.Value, skipDoActionRequest: true);
     }
 
     private bool TryStartActionDoAfter(Entity<DoAfterArgsComponent> ent, Entity<DoAfterComponent?> performer, TimeSpan? originalUseDelay, RequestPerformActionEvent input)

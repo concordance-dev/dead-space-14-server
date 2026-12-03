@@ -3,6 +3,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Content.Shared._Goobstation.Wizard;
+using Content.Shared._Shitmed.DoAfter;
 using Content.Shared.ActionBlocker;
 using Content.Shared.Actions.Components;
 using Content.Shared.Actions.Events;
@@ -343,6 +344,14 @@ public abstract partial class SharedActionsSystem : EntitySystem
         if (TryComp<DoAfterArgsComponent>(action, out var actionDoAfterComp) && TryComp<DoAfterComponent>(user, out var performerDoAfterComp) && !skipDoActionRequest)
         {
             return TryStartActionDoAfter((action, actionDoAfterComp), (user, performerDoAfterComp), action.Comp.UseDelay, ev);
+        }
+
+        if (!skipDoActionRequest
+            && action.Comp.CheckCanInteract
+            && TryComp<DoAfterComponent>(user, out var instantPerformerDoAfter)
+            && TryStartInstantActionDelay(action, (user, instantPerformerDoAfter), ev))
+        {
+            return true;
         }
 
         // All checks passed. Perform the action!

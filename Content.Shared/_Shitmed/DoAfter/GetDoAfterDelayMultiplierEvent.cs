@@ -9,6 +9,16 @@ public sealed class GetDoAfterDelayMultiplierEvent(float multiplier = 1f, BodyPa
 {
     public float Multiplier = multiplier;
 
+    /// <summary>
+    /// Minimum duration applied to DoAfters and instant user actions (when greater than zero).
+    /// </summary>
+    public TimeSpan MinimumDelay = TimeSpan.Zero;
+
+    /// <summary>
+    /// Optional progress bar color override when the started DoAfter does not specify one.
+    /// </summary>
+    public Color? ColorOverride;
+
     public BodyPartType TargetBodyPart => BodyPartType.Hand;
 
     public BodyPartSymmetry? TargetBodyPartSymmetry => targetBodyPartSymmetry;

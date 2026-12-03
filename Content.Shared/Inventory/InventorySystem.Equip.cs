@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 using System.Diagnostics.CodeAnalysis;
+using Content.Shared._Shitmed.DoAfter;
 using Content.Shared.Armor;
 using Content.Shared.Clothing.Components;
 using Content.Shared.DoAfter;
@@ -18,6 +19,7 @@ using Content.Shared.Whitelist;
 using Robust.Shared.Audio.Systems;
 using Robust.Shared.Containers;
 using Robust.Shared.Prototypes;
+using Robust.Shared.Serialization;
 using Robust.Shared.Utility;
 
 namespace Content.Shared.Inventory;
@@ -43,6 +45,8 @@ public abstract partial class InventorySystem
         //these events ensure that the client also gets its proper events raised when getting its containerstate updated
         SubscribeLocalEvent<InventoryComponent, EntInsertedIntoContainerMessage>(OnEntInserted);
         SubscribeLocalEvent<InventoryComponent, EntRemovedFromContainerMessage>(OnEntRemoved);
+        SubscribeLocalEvent<InventoryComponent, SlotEquipDoAfterEvent>(OnSlotEquipDoAfter);
+        SubscribeLocalEvent<InventoryComponent, SlotUnequipDoAfterEvent>(OnSlotUnequipDoAfter);
         SubscribeAllEvent<UseSlotNetworkMessage>(OnUseSlot);
     }
 
@@ -157,28 +161,34 @@ public abstract partial class InventorySystem
         if (force && slotDefinition.StrictWhitelist && (_whitelistSystem.IsWhitelistFail(slotDefinition.Whitelist, itemUid) || _whitelistSystem.IsWhitelistPass(slotDefinition.Blacklist, itemUid))) // Goob
             return false;
 
-        if (checkDoafter &&
-            clothing != null &&
-            clothing.EquipDelay > TimeSpan.Zero &&
-            (clothing.Slots & slotDefinition.SlotFlags) != 0 &&
-            _containerSystem.CanInsert(itemUid, slotContainer))
-        {
-            var args = new DoAfterArgs(
-                EntityManager,
-                actor,
-                clothing.EquipDelay,
-                new ClothingEquipDoAfterEvent(slot),
-                itemUid,
-                target,
-                itemUid)
-            {
-                BreakOnMove = !clothing.EquipWhileMoving,
-                NeedHand = true,
-                FaceTarget = false, // Goob
-            };
+        var baseDelay = clothing != null && (clothing.Slots & slotDefinition.SlotFlags) != 0
+            ? clothing.EquipDelay
+            : TimeSpan.Zero;
 
-            _doAfter.TryStartDoAfter(args);
-            return false;
+        if (checkDoafter && _containerSystem.CanInsert(itemUid, slotContainer))
+        {
+            if (baseDelay > TimeSpan.Zero)
+            {
+                var args = new DoAfterArgs(
+                    EntityManager,
+                    actor,
+                    baseDelay,
+                    new ClothingEquipDoAfterEvent(slot),
+                    itemUid,
+                    target,
+                    itemUid)
+                {
+                    BreakOnMove = !clothing!.EquipWhileMoving,
+                    NeedHand = true,
+                    FaceTarget = false, // Goob
+                };
+
+                _doAfter.TryStartDoAfter(args);
+                return false;
+            }
+
+            if (TryStartSlotDoAfter(actor, target, itemUid, new SlotEquipDoAfterEvent(slot)))
+                return false;
         }
 
         if (!_containerSystem.Insert(itemUid, slotContainer))
@@ -450,27 +460,37 @@ public abstract partial class InventorySystem
         if (!force && !_containerSystem.CanRemove(removedItem.Value, slotContainer))
             return false;
 
-        if (checkDoafter &&
-            Resolve(removedItem.Value, ref clothing, false) &&
-            (clothing.Slots & slotDefinition.SlotFlags) != 0 &&
-            clothing.UnequipDelay > TimeSpan.Zero)
-        {
-            var args = new DoAfterArgs(
-                EntityManager,
-                actor,
-                clothing.UnequipDelay,
-                new ClothingUnequipDoAfterEvent(slot),
-                removedItem.Value,
-                target,
-                removedItem.Value)
-            {
-                BreakOnMove = !clothing.EquipWhileMoving,
-                NeedHand = true,
-                FaceTarget = false, // Goob
-            };
+        var hasClothing = Resolve(removedItem.Value, ref clothing, false) &&
+            (clothing.Slots & slotDefinition.SlotFlags) != 0;
+        var baseDelay = hasClothing ? clothing!.UnequipDelay : TimeSpan.Zero;
 
-            _doAfter.TryStartDoAfter(args);
-            return false;
+        if (checkDoafter)
+        {
+            if (baseDelay > TimeSpan.Zero)
+            {
+                var args = new DoAfterArgs(
+                    EntityManager,
+                    actor,
+                    baseDelay,
+                    new ClothingUnequipDoAfterEvent(slot),
+                    removedItem.Value,
+                    target,
+                    removedItem.Value)
+                {
+                    BreakOnMove = !clothing!.EquipWhileMoving,
+                    NeedHand = true,
+                    FaceTarget = false, // Goob
+                };
+
+                _doAfter.TryStartDoAfter(args);
+                return false;
+            }
+
+            if (_containerSystem.CanRemove(removedItem.Value, slotContainer) &&
+                TryStartSlotDoAfter(actor, target, removedItem.Value, new SlotUnequipDoAfterEvent(slot)))
+            {
+                return false;
+            }
         }
 
         if (!_containerSystem.Remove(removedItem.Value, slotContainer, force: force, reparent: reparent))
@@ -594,4 +614,84 @@ public abstract partial class InventorySystem
             _interactionSystem.DoContactInteraction(uid, item, null, true); // Goob
         }
     }
+
+    private bool TryStartSlotDoAfter(EntityUid actor, EntityUid target, EntityUid itemUid, DoAfterEvent doAfterEvent)
+    {
+        var delayEv = new GetDoAfterDelayMultiplierEvent();
+        RaiseLocalEvent(actor, delayEv);
+        if (delayEv.MinimumDelay <= TimeSpan.Zero)
+            return false;
+
+        var args = new DoAfterArgs(
+            EntityManager,
+            actor,
+            delayEv.MinimumDelay,
+            doAfterEvent,
+            target,
+            target,
+            itemUid)
+        {
+            BreakOnMove = false,
+            NeedHand = true,
+            FaceTarget = false,
+            MultiplyDelay = false,
+            ColorOverride = delayEv.ColorOverride,
+            BlockDuplicate = true,
+            CancelDuplicate = false,
+            DuplicateCondition = DuplicateConditions.SameEvent,
+        };
+
+        _doAfter.TryStartDoAfter(args);
+        return true;
+    }
+
+    private void OnSlotEquipDoAfter(Entity<InventoryComponent> ent, ref SlotEquipDoAfterEvent args)
+    {
+        if (args.Handled || args.Cancelled || args.Used is not { } itemUid)
+            return;
+
+        args.Handled = TryEquip(args.User, ent.Owner, itemUid, args.Slot, predicted: true, inventory: ent.Comp, checkDoafter: false, triggerHandContact: true);
+    }
+
+    private void OnSlotUnequipDoAfter(Entity<InventoryComponent> ent, ref SlotUnequipDoAfterEvent args)
+    {
+        if (args.Handled || args.Cancelled)
+            return;
+
+        args.Handled = TryUnequip(args.User, ent.Owner, args.Slot, out var item, predicted: true, inventory: ent.Comp, checkDoafter: false, triggerHandContact: true);
+        if (args.Handled && item != null)
+            _handsSystem.PickupOrDrop(args.User, item.Value);
+    }
+}
+
+/// <summary>
+/// Raised on an inventory owner when a zero-base-delay equip is gated behind a status effect DoAfter.
+/// </summary>
+[Serializable, NetSerializable]
+public sealed partial class SlotEquipDoAfterEvent : DoAfterEvent
+{
+    public readonly string Slot;
+
+    public SlotEquipDoAfterEvent(string slot)
+    {
+        Slot = slot;
+    }
+
+    public override DoAfterEvent Clone() => this;
+}
+
+/// <summary>
+/// Raised on an inventory owner when a zero-base-delay unequip is gated behind a status effect DoAfter.
+/// </summary>
+[Serializable, NetSerializable]
+public sealed partial class SlotUnequipDoAfterEvent : DoAfterEvent
+{
+    public readonly string Slot;
+
+    public SlotUnequipDoAfterEvent(string slot)
+    {
+        Slot = slot;
+    }
+
+    public override DoAfterEvent Clone() => this;
 }

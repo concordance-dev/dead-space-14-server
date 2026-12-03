@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 using Content.Shared.Actions;
+using Content.Shared.DoAfter;
+using Content.Shared.Interaction;
 using Robust.Shared.Audio;
 using Robust.Shared.GameStates;
+using Robust.Shared.Map;
 using Robust.Shared.Prototypes;
+using Robust.Shared.Serialization;
 using Robust.Shared.Serialization.TypeSerializers.Implementations.Custom;
 
 namespace Content.DeadSpace14.Shared.Rigs;
@@ -33,6 +37,12 @@ public sealed partial class DS14RigStasisModuleComponent : Component
     public float AttackRateMultiplier = 0.35f;
 
     [DataField]
+    public float DoAfterDelayMultiplier = 3f;
+
+    [DataField]
+    public float MinimumActionDelay = 0.85f;
+
+    [DataField]
     public SoundSpecifier? BlastSound;
 
     [DataField]
@@ -56,6 +66,12 @@ public sealed partial class DS14StasisProjectileComponent : Component
 
     [DataField]
     public float AttackRateMultiplier = 0.35f;
+
+    [DataField]
+    public float DoAfterDelayMultiplier = 3f;
+
+    [DataField]
+    public float MinimumActionDelay = 0.85f;
 
     [DataField]
     public float DynamicVelocityFactor = 0.15f;
@@ -84,6 +100,50 @@ public sealed partial class DS14StasisedComponent : Component
 
     [DataField, AutoNetworkedField]
     public float AttackRateMultiplier = 0.35f;
+
+    [DataField, AutoNetworkedField]
+    public float DoAfterDelayMultiplier = 3f;
+
+    [DataField, AutoNetworkedField]
+    public float MinimumActionDelay = 0.85f;
+}
+
+/// <summary>
+/// DoAfter event used to gate immediate user interactions behind a stasis progress bar.
+/// </summary>
+[Serializable, NetSerializable]
+public sealed partial class DS14StasisDelayedActionDoAfterEvent : DoAfterEvent
+{
+    public readonly UserInteractionKind Kind;
+    public readonly NetEntity? ActionTarget;
+    public readonly NetEntity? ActionUsed;
+    public readonly NetCoordinates ClickLocation;
+    public readonly bool CheckCanInteract;
+    public readonly bool CheckCanUse;
+    public readonly bool CheckUseDelay;
+    public readonly bool CheckAccess;
+
+    public DS14StasisDelayedActionDoAfterEvent(
+        UserInteractionKind kind,
+        NetEntity? target,
+        NetEntity? used,
+        NetCoordinates clickLocation,
+        bool checkCanInteract,
+        bool checkCanUse,
+        bool checkUseDelay,
+        bool checkAccess)
+    {
+        Kind = kind;
+        ActionTarget = target;
+        ActionUsed = used;
+        ClickLocation = clickLocation;
+        CheckCanInteract = checkCanInteract;
+        CheckCanUse = checkCanUse;
+        CheckUseDelay = checkUseDelay;
+        CheckAccess = checkAccess;
+    }
+
+    public override DoAfterEvent Clone() => this;
 }
 
 /// <summary>

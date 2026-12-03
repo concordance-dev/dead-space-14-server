@@ -242,6 +242,11 @@ public abstract partial class SharedDoAfterSystem : EntitySystem
             var delayMultiplierEv = new GetDoAfterDelayMultiplierEvent();
             RaiseLocalEvent(args.User, delayMultiplierEv);
             args.Delay *= delayMultiplierEv.Multiplier;
+
+            if (delayMultiplierEv.MinimumDelay > args.Delay)
+                args.Delay = delayMultiplierEv.MinimumDelay;
+
+            args.ColorOverride ??= delayMultiplierEv.ColorOverride;
         }
         // Goobstation end
 
