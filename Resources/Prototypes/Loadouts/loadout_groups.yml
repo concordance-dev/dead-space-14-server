@@ -191,6 +191,8 @@
   - CaptainSatchel
   - CaptainDuffel
   - CaptainMessenger # Frontier
+  - DS14LoadoutCivilianRig # DeadSpace14
+  - DS14LoadoutCivilianRigArmored # DeadSpace14
 
 - type: loadoutGroup
   id: CaptainOuterClothing
@@ -242,6 +244,8 @@
   - CommonDuffel
   - CommonMessenger # Frontier
   - HoPBackpackIan
+  - DS14LoadoutCivilianRig # DeadSpace14
+  - DS14LoadoutCivilianRigArmored # DeadSpace14
 
 - type: loadoutGroup
   id: HoPOuterClothing
@@ -314,6 +318,8 @@
   - CommonSatchel
   - CommonDuffel
   - CommonMessenger # Frontier
+  - DS14LoadoutCivilianRig # DeadSpace14
+  - DS14LoadoutCivilianRigArmored # DeadSpace14
 
 - type: loadoutGroup
   id: PassengerNeck
@@ -605,6 +611,8 @@
   - BotanistSatchel
   - BotanistDuffel
   - BotanistMessenger # Frontier
+  - DS14LoadoutCivilianRig # DeadSpace14
+  - DS14LoadoutCivilianRigArmored # DeadSpace14
 
 - type: loadoutGroup
   id: BotanistOuterClothing
@@ -889,6 +897,8 @@
   - CargoTechnicianSatchel
   - CargoTechnicianDuffel
   - CargoTechnicianMessenger # Frontier
+  - DS14LoadoutCivilianRig # DeadSpace14
+  - DS14LoadoutCivilianRigArmored # DeadSpace14
 
 - type: loadoutGroup
   id: CargoTechnicianOuterClothing
@@ -927,6 +937,8 @@
   - SalvageSpecialistSatchel
   - SalvageSpecialistDuffel
   - SalvageSpecialistMessenger # Frontier
+  - DS14LoadoutCivilianRig # DeadSpace14
+  - DS14LoadoutCivilianRigArmored # DeadSpace14
 
 - type: loadoutGroup
   id: SalvageSpecialistOuterClothing
@@ -1047,6 +1059,8 @@
   - StationEngineerSatchel
   - StationEngineerDuffel
   - StationEngineerMessenger # Frontier
+  - DS14LoadoutCivilianRig # DeadSpace14
+  - DS14LoadoutCivilianRigArmored # DeadSpace14
 
 - type: loadoutGroup
   id: StationEngineerOuterClothing
@@ -1110,6 +1124,8 @@
   - AtmosphericTechnicianSatchel
   - AtmosphericTechnicianDuffel
   - AtmosphericTechnicianMessenger # Frontier
+  - DS14LoadoutCivilianRig # DeadSpace14
+  - DS14LoadoutCivilianRigArmored # DeadSpace14
 
 - type: loadoutGroup
   id: AtmosphericTechnicianShoes
@@ -1228,6 +1244,8 @@
   - ScientistSatchel
   - ScientistDuffel
   - ScientistMessenger # Frontier
+  - DS14LoadoutCivilianRig # DeadSpace14
+  - DS14LoadoutCivilianRigArmored # DeadSpace14
 
 - type: loadoutGroup
   id: ScientistOuterClothing
@@ -1403,6 +1421,8 @@
   - SecuritySatchel
   - SecurityDuffel
   - SecurityMessenger # Frontier
+  - DS14LoadoutCivilianRig # DeadSpace14
+  - DS14LoadoutCivilianRigArmored # DeadSpace14
 
 - type: loadoutGroup
   id: SecurityBelt
@@ -1610,6 +1630,8 @@
   - MedicalDoctorSatchel
   - MedicalDoctorDuffel
   - MedicalDoctorMessenger # Frontier
+  - DS14LoadoutCivilianRig # DeadSpace14
+  - DS14LoadoutCivilianRigArmored # DeadSpace14
 
 - type: loadoutGroup
   id: MedicalShoes
@@ -1690,6 +1712,8 @@
   - ChemistSatchel
   - ChemistDuffel
   - ChemistMessenger # Frontier
+  - DS14LoadoutCivilianRig # DeadSpace14
+  - DS14LoadoutCivilianRigArmored # DeadSpace14
 
 - type: loadoutGroup
   id: ChemistJobTrinkets

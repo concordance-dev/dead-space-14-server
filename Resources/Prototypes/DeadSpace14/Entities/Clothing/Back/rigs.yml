@@ -82,6 +82,19 @@
     tags: []
   - type: StaticPrice
     price: 120
+  - type: Appearance
+  - type: DS14RigHealthbar
+    rsiPath: DeadSpace14/Clothing/Back/Rigs/healthbar.rsi
+    criticalSound:
+      path: /Audio/DeadSpace14/Items/Rigs/rig_vitals_critical.ogg
+      params:
+        volume: -6
+        variation: 0.04
+    flatlineSound:
+      path: /Audio/DeadSpace14/Items/Rigs/rig_vitals_flatline.ogg
+      params:
+        volume: -5
+        variation: 0.03
 
 - type: entity
   parent: DS14ClothingRigBase

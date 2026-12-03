@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "license": "CC-BY-SA-3.0",
+  "copyright": "Ported from DS13-1.0 / dead-space-14 (RIG Spine Healthbar)",
+  "size": {
+    "x": 32,
+    "y": 32
+  },
+  "states": [
+    {
+      "name": "healthbar_100",
+      "directions": 4
+    },
+    {
+      "name": "healthbar_90",
+      "directions": 4
+    },
+    {
+      "name": "healthbar_80",
+      "directions": 4
+    },
+    {
+      "name": "healthbar_70",
+      "directions": 4
+    },
+    {
+      "name": "healthbar_60",
+      "directions": 4
+    },
+    {
+      "name": "healthbar_50",
+      "directions": 4
+    },
+    {
+      "name": "healthbar_40",
+      "directions": 4
+    },
+    {
+      "name": "healthbar_30",
+      "directions": 4
+    },
+    {
+      "name": "healthbar_20",
+      "directions": 4
+    },
+    {
+      "name": "healthbar_10",
+      "directions": 4,
+      "delays": [
+        [
+          0.5,
+          0.5
+        ],
+        [
+          0.5,
+          0.5
+        ],
+        [
+          0.5,
+          0.5
+        ],
+        [
+          0.5,
+          0.5
+        ]
+      ]
+    },
+    {
+      "name": "healthbar_0",
+      "directions": 4,
+      "delays": [
+        [
+          0.5,
+          0.5
+        ],
+        [
+          0.5,
+          0.5
+        ],
+        [
+          0.5,
+          0.5
+        ],
+        [
+          0.5,
+          0.5
+        ]
+      ]
+    }
+  ]
+}

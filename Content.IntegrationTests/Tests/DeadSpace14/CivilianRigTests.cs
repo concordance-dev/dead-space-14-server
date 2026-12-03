@@ -5,22 +5,31 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Content.IntegrationTests.Tests.Interaction;
+using Content.Server.Station.Systems;
 using Content.Server.Storage.EntitySystems;
 using Content.Shared._Shitmed.Targeting;
 using Content.Shared.Armor;
 using Content.Shared.Clothing.Components;
 using Content.Shared.Damage;
+using Content.Shared.Damage.Components;
 using Content.Shared.Damage.Prototypes;
 using Content.Shared.Damage.Systems;
+using Content.Shared.DeadSpace14.Rigs;
 using Content.Shared.Explosion.Components;
 using Content.Shared.FixedPoint;
 using Content.Shared.Hands.Components;
 using Content.Shared.Inventory;
 using Content.Shared.Item;
+using Content.Shared.Mobs;
+using Content.Shared.Mobs.Components;
+using Content.Shared.Mobs.Systems;
+using Content.Shared.Preferences;
+using Content.Shared.Preferences.Loadouts;
 using Content.Shared.Sound.Components;
 using Content.Shared.Storage;
 using Robust.Client.GameObjects;
 using Robust.Shared.Audio;
+using Robust.Shared.Audio.Components;
 using Robust.Shared.ContentPack;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Localization;
@@ -33,7 +42,13 @@ public sealed class CivilianRigTests
 {
     public const string SlimRigProto = "DS14ClothingRigCivilian";
     public const string ArmoredRigProto = "DS14ClothingRigCivilianArmored";
-    private static readonly ProtoId<DamageTypePrototype> BluntDamageType = "Blunt";
+    internal static readonly ProtoId<DamageTypePrototype> BluntDamageType = "Blunt";
+    private static readonly ProtoId<LoadoutPrototype> SlimRigLoadoutProto = "DS14LoadoutCivilianRig";
+    private static readonly ProtoId<LoadoutPrototype> ArmoredRigLoadoutProto = "DS14LoadoutCivilianRigArmored";
+    private static readonly ProtoId<LoadoutGroupPrototype> CommonBackpackGroup = "CommonBackpack";
+    private static readonly ProtoId<LoadoutGroupPrototype> StationEngineerBackpackGroup = "StationEngineerBackpack";
+    private static readonly ProtoId<LoadoutGroupPrototype> SecurityBackpackGroup = "SecurityBackpack";
+    private static readonly ProtoId<LoadoutGroupPrototype> MedicalBackpackGroup = "MedicalBackpack";
 
     [Test]
     public async Task TestCivilianRigsEquipStorageArmorAudioAndLocale()
@@ -114,18 +129,23 @@ public sealed class CivilianRigTests
                 var pickup = entMan.GetComponent<EmitSoundOnPickupComponent>(rig);
                 var drop = entMan.GetComponent<EmitSoundOnDropComponent>(rig);
                 var land = entMan.GetComponent<EmitSoundOnLandComponent>(rig);
+                var healthbar = entMan.GetComponent<DS14RigHealthbarComponent>(rig);
 
-                var sounds = new List<SoundSpecifier?>
+                Assert.That(healthbar.RsiPath, Is.EqualTo("DeadSpace14/Clothing/Back/Rigs/healthbar.rsi"));
+
+                var sounds = new List<SoundSpecifier>
                 {
-                    clothing.EquipSound,
-                    clothing.UnequipSound,
-                    storage.StorageOpenSound,
-                    storage.StorageCloseSound,
-                    storage.StorageInsertSound,
-                    storage.StorageRemoveSound,
-                    pickup.Sound,
-                    drop.Sound,
-                    land.Sound
+                    clothing.EquipSound!,
+                    clothing.UnequipSound!,
+                    storage.StorageOpenSound!,
+                    storage.StorageCloseSound!,
+                    storage.StorageInsertSound!,
+                    storage.StorageRemoveSound!,
+                    pickup.Sound!,
+                    drop.Sound!,
+                    land.Sound!,
+                    healthbar.CriticalSound!,
+                    healthbar.FlatlineSound!
                 };
 
                 foreach (var spec in sounds)
@@ -192,6 +212,110 @@ public sealed class CivilianRigTests
                 Assert.That(hasEnArmored, Is.True);
                 Assert.That(enSlimName, Is.EqualTo("civilian RIG"));
                 Assert.That(enArmoredName, Is.EqualTo("armored civilian RIG"));
+            });
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task TestCivilianRigLoadoutsAndSpawning()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings
+        {
+            Connected = true,
+            Dirty = true
+        });
+
+        var server = pair.Server;
+        var client = pair.Client;
+        var entMan = server.EntMan;
+        var cEntMan = client.EntMan;
+        var protoMan = server.ProtoMan;
+        var invSys = server.System<InventorySystem>();
+        var stationSpawning = server.System<StationSpawningSystem>();
+        var appearanceSys = server.System<SharedAppearanceSystem>();
+
+        var testMap = await pair.CreateTestMap();
+
+        NetEntity netSlimMob = default;
+        NetEntity netArmoredMob = default;
+
+        await server.WaitAssertion(() =>
+        {
+            var commonGroup = protoMan.Index(CommonBackpackGroup);
+            var engGroup = protoMan.Index(StationEngineerBackpackGroup);
+            var secGroup = protoMan.Index(SecurityBackpackGroup);
+            var medGroup = protoMan.Index(MedicalBackpackGroup);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(protoMan.HasIndex(SlimRigLoadoutProto), Is.True);
+                Assert.That(protoMan.HasIndex(ArmoredRigLoadoutProto), Is.True);
+                Assert.That(commonGroup.Loadouts[0].Id, Is.EqualTo("CommonBackpack"));
+                Assert.That(commonGroup.Loadouts, Contains.Item(SlimRigLoadoutProto));
+                Assert.That(commonGroup.Loadouts, Contains.Item(ArmoredRigLoadoutProto));
+                Assert.That(engGroup.Loadouts, Contains.Item(SlimRigLoadoutProto));
+                Assert.That(secGroup.Loadouts, Contains.Item(SlimRigLoadoutProto));
+                Assert.That(medGroup.Loadouts, Contains.Item(ArmoredRigLoadoutProto));
+            });
+
+            var slimProfile = new HumanoidCharacterProfile();
+            var slimLoadout = new RoleLoadout("JobPassenger");
+            slimLoadout.SelectedLoadouts["CommonBackpack"] = new List<Loadout>
+            {
+                new() { Prototype = "DS14LoadoutCivilianRig" }
+            };
+            slimProfile.SetLoadout(slimLoadout);
+
+            var armoredProfile = new HumanoidCharacterProfile();
+            var armoredLoadout = new RoleLoadout("JobPassenger");
+            armoredLoadout.SelectedLoadouts["CommonBackpack"] = new List<Loadout>
+            {
+                new() { Prototype = "DS14LoadoutCivilianRigArmored" }
+            };
+            armoredProfile.SetLoadout(armoredLoadout);
+
+            var slimMob = stationSpawning.SpawnPlayerMob(testMap.GridCoords, job: "Passenger", slimProfile, station: null);
+            var armoredMob = stationSpawning.SpawnPlayerMob(testMap.GridCoords, job: "Passenger", armoredProfile, station: null);
+
+            netSlimMob = entMan.GetNetEntity(slimMob);
+            netArmoredMob = entMan.GetNetEntity(armoredMob);
+
+            Assert.That(invSys.TryGetSlotEntity(slimMob, "back", out var slimBack), Is.True);
+            Assert.That(invSys.TryGetSlotEntity(armoredMob, "back", out var armoredBack), Is.True);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(entMan.GetComponent<MetaDataComponent>(slimBack!.Value).EntityPrototype?.ID, Is.EqualTo(SlimRigProto));
+                Assert.That(entMan.GetComponent<MetaDataComponent>(armoredBack!.Value).EntityPrototype?.ID, Is.EqualTo(ArmoredRigProto));
+                Assert.That(appearanceSys.TryGetData<bool>(slimBack.Value, DS14RigHealthbarVisuals.Equipped, out var slimEquipped), Is.True);
+                Assert.That(slimEquipped, Is.True);
+                Assert.That(appearanceSys.TryGetData<int>(slimBack.Value, DS14RigHealthbarVisuals.HealthStep, out var slimStep), Is.True);
+                Assert.That(slimStep, Is.EqualTo(100));
+                Assert.That(appearanceSys.TryGetData<bool>(armoredBack.Value, DS14RigHealthbarVisuals.Equipped, out var armoredEquipped), Is.True);
+                Assert.That(armoredEquipped, Is.True);
+                Assert.That(appearanceSys.TryGetData<int>(armoredBack.Value, DS14RigHealthbarVisuals.HealthStep, out var armoredStep), Is.True);
+                Assert.That(armoredStep, Is.EqualTo(100));
+            });
+        });
+
+        await pair.RunTicksSync(5);
+
+        await client.WaitAssertion(() =>
+        {
+            var cSpriteSys = client.System<SpriteSystem>();
+            var cSlimMob = cEntMan.GetEntity(netSlimMob);
+            var cArmoredMob = cEntMan.GetEntity(netArmoredMob);
+            var cSlimSprite = cEntMan.GetComponent<SpriteComponent>(cSlimMob);
+            var cArmoredSprite = cEntMan.GetComponent<SpriteComponent>(cArmoredMob);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(cSpriteSys.LayerMapTryGet((cSlimMob, cSlimSprite), "back-healthbar", out var sIdx, false), Is.True);
+                Assert.That(cSlimSprite[sIdx].RsiState.Name, Is.EqualTo("healthbar_100"));
+                Assert.That(cSpriteSys.LayerMapTryGet((cArmoredMob, cArmoredSprite), "back-healthbar", out var aIdx, false), Is.True);
+                Assert.That(cArmoredSprite[aIdx].RsiState.Name, Is.EqualTo("healthbar_100"));
             });
         });
 
@@ -288,5 +412,149 @@ public sealed class CivilianRigInteractionTests : InteractionTest
         await Server.WaitPost(() => HandSys.SetActiveHand((SPlayer, Hands), otherHand));
         await RunTicks(2);
         await AssertDoAfterEquipUnequipCycle(sArmored);
+    }
+
+    [Test]
+    public async Task TestHealthbarVisualsAndTransitions()
+    {
+        var invSys = Server.System<InventorySystem>();
+        var damageSys = Server.System<DamageableSystem>();
+        var thresholdSys = Server.System<MobThresholdSystem>();
+        var sRig = await SpawnEntity(CivilianRigTests.SlimRigProto, SEntMan.GetCoordinates(PlayerCoords));
+
+        FixedPoint2 critThreshold = FixedPoint2.Zero;
+        FixedPoint2 deadThreshold = FixedPoint2.Zero;
+
+        await Server.WaitPost(() =>
+        {
+            Assert.That(invSys.TryEquip(SPlayer, sRig, "back", force: true), Is.True);
+            Assert.That(thresholdSys.TryGetThresholdForState(SPlayer, MobState.Critical, out var crit), Is.True);
+            Assert.That(thresholdSys.TryGetThresholdForState(SPlayer, MobState.Dead, out var dead), Is.True);
+            critThreshold = crit!.Value;
+            deadThreshold = dead!.Value;
+        });
+        await RunTicks(5);
+
+        await Client.WaitAssertion(() =>
+        {
+            var cSprite = CEntMan.GetComponent<SpriteComponent>(CPlayer);
+            var cSpriteSys = Client.System<SpriteSystem>();
+            Assert.That(cSpriteSys.LayerMapTryGet((CPlayer, cSprite), "back-healthbar", out var idx, false), Is.True);
+            var layer = (SpriteComponent.Layer) cSprite[idx];
+            Assert.Multiple(() =>
+            {
+                Assert.That(cSprite[idx].RsiState.Name, Is.EqualTo("healthbar_100"));
+                Assert.That(layer.ShaderPrototype?.Id, Is.EqualTo("unshaded"));
+            });
+        });
+
+        var blunt = ProtoMan.Index(CivilianRigTests.BluntDamageType);
+        var halfCrit = critThreshold / 2;
+
+        // Take 50% of critical threshold damage -> healthbar_50.
+        await Server.WaitPost(() =>
+        {
+            Assert.That(damageSys.TryChangeDamage(SPlayer, new DamageSpecifier(blunt, halfCrit), ignoreResistances: true), Is.True);
+        });
+        await RunTicks(5);
+
+        await Client.WaitAssertion(() =>
+        {
+            var cSprite = CEntMan.GetComponent<SpriteComponent>(CPlayer);
+            var cSpriteSys = Client.System<SpriteSystem>();
+            Assert.That(cSpriteSys.LayerMapTryGet((CPlayer, cSprite), "back-healthbar", out var idx, false), Is.True);
+            Assert.That(cSprite[idx].RsiState.Name, Is.EqualTo("healthbar_50"));
+        });
+
+        // Heal damage back to zero -> healthbar_100.
+        await Server.WaitPost(() =>
+        {
+            damageSys.ClearAllDamage(SPlayer);
+            Assert.That(SEntMan.GetComponent<DamageableComponent>(SPlayer).TotalDamage, Is.EqualTo(FixedPoint2.Zero));
+        });
+        await RunTicks(5);
+
+        await Client.WaitAssertion(() =>
+        {
+            var cSprite = CEntMan.GetComponent<SpriteComponent>(CPlayer);
+            var cSpriteSys = Client.System<SpriteSystem>();
+            Assert.That(cSpriteSys.LayerMapTryGet((CPlayer, cSprite), "back-healthbar", out var idx, false), Is.True);
+            Assert.That(cSprite[idx].RsiState.Name, Is.EqualTo("healthbar_100"));
+        });
+
+        // Push wearer into Critical state -> healthbar_10 + critical vitals beep.
+        await Server.WaitPost(() =>
+        {
+            var toCrit = critThreshold + FixedPoint2.New(5);
+            Assert.That(damageSys.TryChangeDamage(SPlayer, new DamageSpecifier(blunt, toCrit), ignoreResistances: true), Is.True);
+            Assert.That(SEntMan.GetComponent<MobStateComponent>(SPlayer).CurrentState, Is.EqualTo(MobState.Critical));
+
+            var foundCriticalAudio = false;
+            var query = SEntMan.EntityQueryEnumerator<AudioComponent>();
+            while (query.MoveNext(out _, out var audio))
+            {
+                if (audio.FileName == "/Audio/DeadSpace14/Items/Rigs/rig_vitals_critical.ogg")
+                {
+                    foundCriticalAudio = true;
+                    break;
+                }
+            }
+
+            Assert.That(foundCriticalAudio, Is.True, "Entering Critical while wearing a RIG should play critical vitals cue.");
+        });
+        await RunTicks(5);
+
+        await Client.WaitAssertion(() =>
+        {
+            var cSprite = CEntMan.GetComponent<SpriteComponent>(CPlayer);
+            var cSpriteSys = Client.System<SpriteSystem>();
+            Assert.That(cSpriteSys.LayerMapTryGet((CPlayer, cSprite), "back-healthbar", out var idx, false), Is.True);
+            Assert.That(cSprite[idx].RsiState.Name, Is.EqualTo("healthbar_10"));
+        });
+
+        // Push wearer into Dead state -> healthbar_0 + flatline vitals tone.
+        await Server.WaitPost(() =>
+        {
+            var curDmg = SEntMan.GetComponent<DamageableComponent>(SPlayer).TotalDamage;
+            var toDead = deadThreshold - curDmg + FixedPoint2.New(10);
+            Assert.That(damageSys.TryChangeDamage(SPlayer, new DamageSpecifier(blunt, toDead), ignoreResistances: true), Is.True);
+            Assert.That(SEntMan.GetComponent<MobStateComponent>(SPlayer).CurrentState, Is.EqualTo(MobState.Dead));
+
+            var foundFlatlineAudio = false;
+            var query = SEntMan.EntityQueryEnumerator<AudioComponent>();
+            while (query.MoveNext(out _, out var audio))
+            {
+                if (audio.FileName == "/Audio/DeadSpace14/Items/Rigs/rig_vitals_flatline.ogg")
+                {
+                    foundFlatlineAudio = true;
+                    break;
+                }
+            }
+
+            Assert.That(foundFlatlineAudio, Is.True, "Entering Dead while wearing a RIG should play flatline vitals cue.");
+        });
+        await RunTicks(5);
+
+        await Client.WaitAssertion(() =>
+        {
+            var cSprite = CEntMan.GetComponent<SpriteComponent>(CPlayer);
+            var cSpriteSys = Client.System<SpriteSystem>();
+            Assert.That(cSpriteSys.LayerMapTryGet((CPlayer, cSprite), "back-healthbar", out var idx, false), Is.True);
+            Assert.That(cSprite[idx].RsiState.Name, Is.EqualTo("healthbar_0"));
+        });
+
+        // Unequip RIG and verify healthbar overlay is removed from character sprite.
+        await Server.WaitPost(() =>
+        {
+            Assert.That(invSys.TryUnequip(SPlayer, "back", force: true), Is.True);
+        });
+        await RunTicks(5);
+
+        await Client.WaitAssertion(() =>
+        {
+            var cSprite = CEntMan.GetComponent<SpriteComponent>(CPlayer);
+            var cSpriteSys = Client.System<SpriteSystem>();
+            Assert.That(cSpriteSys.LayerMapTryGet((CPlayer, cSprite), "back-healthbar", out _, false), Is.False);
+        });
     }
 }

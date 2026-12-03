@@ -973,6 +973,8 @@
   - NanotrasenRepresentativeSatchel
   - NanotrasenRepresentativeDuffel
   - NanotrasenRepresentativeMessenger
+  - DS14LoadoutCivilianRig # DeadSpace14
+  - DS14LoadoutCivilianRigArmored # DeadSpace14
 
 - type: loadoutGroup
   id: NanotrasenRepresentativeJumpsuit
@@ -1054,6 +1056,8 @@
   - BlueshieldOfficerSatchel
   - BlueshieldOfficerDuffel
   - BlueshieldOfficerMessenger
+  - DS14LoadoutCivilianRig # DeadSpace14
+  - DS14LoadoutCivilianRigArmored # DeadSpace14
 
 - type: loadoutGroup
   id: BlueshieldOfficerJumpsuit
@@ -1150,6 +1154,8 @@
   - NanotrasenTrainerSatchel
   - NanotrasenTrainerBackpack
   - NanotrasenTrainerDuffel
+  - DS14LoadoutCivilianRig # DeadSpace14
+  - DS14LoadoutCivilianRigArmored # DeadSpace14
 
 - type: loadoutGroup
   id: NanotrasenTrainerJumpsuit
@@ -1321,6 +1327,8 @@
   - ScientistBackpack
   - ScientistSatchel
   - ScientistDuffel
+  - DS14LoadoutCivilianRig # DeadSpace14
+  - DS14LoadoutCivilianRigArmored # DeadSpace14
 
 - type: loadoutGroup
   id: RoboticistOuterClothing
@@ -1509,6 +1517,8 @@
   - BrigmedicSatchel
   - BrigmedicDuffel
   - BrigmedicMessenger
+  - DS14LoadoutCivilianRig # DeadSpace14
+  - DS14LoadoutCivilianRigArmored # DeadSpace14
 
 - type: loadoutGroup
   id: BrigmedicEnvirohelm
@@ -1650,6 +1660,8 @@
    - VirologistBackpack
    - VirologistSatchel
    - VirologistDuffel
+   - DS14LoadoutCivilianRig # DeadSpace14
+   - DS14LoadoutCivilianRigArmored # DeadSpace14
 
 - type: loadoutGroup
   id: VirologistOuterClothing

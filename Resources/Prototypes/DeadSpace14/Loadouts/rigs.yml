@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+- type: loadout
+  id: DS14LoadoutCivilianRig
+  equipment:
+    back: DS14ClothingRigCivilian
+
+- type: loadout
+  id: DS14LoadoutCivilianRigArmored
+  equipment:
+    back: DS14ClothingRigCivilianArmored
