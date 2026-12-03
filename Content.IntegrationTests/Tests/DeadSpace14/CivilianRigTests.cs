@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
+using Content.IntegrationTests.Tests.Interaction;
 using Content.Server.Storage.EntitySystems;
 using Content.Shared._Shitmed.Targeting;
 using Content.Shared.Armor;
@@ -11,9 +14,12 @@ using Content.Shared.Damage.Prototypes;
 using Content.Shared.Damage.Systems;
 using Content.Shared.Explosion.Components;
 using Content.Shared.FixedPoint;
+using Content.Shared.Hands.Components;
 using Content.Shared.Inventory;
+using Content.Shared.Item;
 using Content.Shared.Sound.Components;
 using Content.Shared.Storage;
+using Robust.Client.GameObjects;
 using Robust.Shared.Audio;
 using Robust.Shared.ContentPack;
 using Robust.Shared.GameObjects;
@@ -25,8 +31,8 @@ namespace Content.IntegrationTests.Tests.DeadSpace14;
 [TestFixture]
 public sealed class CivilianRigTests
 {
-    private const string SlimRigProto = "DS14ClothingRigCivilian";
-    private const string ArmoredRigProto = "DS14ClothingRigCivilianArmored";
+    public const string SlimRigProto = "DS14ClothingRigCivilian";
+    public const string ArmoredRigProto = "DS14ClothingRigCivilianArmored";
     private static readonly ProtoId<DamageTypePrototype> BluntDamageType = "Blunt";
 
     [Test]
@@ -83,7 +89,24 @@ public sealed class CivilianRigTests
                     "Armored civilian RIG should still accept a Huge item inside its 5x4 grid.");
             });
 
-            // Verify all configured equip, handling, and storage audio assets exist.
+            // Verify explicit in-hand RSIs, equip/unequip delays, and audio assets.
+            var slimItem = entMan.GetComponent<ItemComponent>(slimRig);
+            var armoredItem = entMan.GetComponent<ItemComponent>(armoredRig);
+            var slimClothing = entMan.GetComponent<ClothingComponent>(slimRig);
+            var armoredClothing = entMan.GetComponent<ClothingComponent>(armoredRig);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(slimItem.RsiPath, Is.EqualTo("DeadSpace14/Clothing/Back/Rigs/civilian_rig.rsi"));
+                Assert.That(armoredItem.RsiPath, Is.EqualTo("DeadSpace14/Clothing/Back/Rigs/civilian_rig_armored.rsi"));
+                Assert.That(slimClothing.EquipDelay, Is.EqualTo(TimeSpan.FromSeconds(1.5)));
+                Assert.That(slimClothing.UnequipDelay, Is.EqualTo(TimeSpan.FromSeconds(1.5)));
+                Assert.That(slimClothing.EquipWhileMoving, Is.False);
+                Assert.That(armoredClothing.EquipDelay, Is.EqualTo(TimeSpan.FromSeconds(2.5)));
+                Assert.That(armoredClothing.UnequipDelay, Is.EqualTo(TimeSpan.FromSeconds(2.5)));
+                Assert.That(armoredClothing.EquipWhileMoving, Is.False);
+            });
+
             foreach (var rig in new[] { slimRig, armoredRig })
             {
                 var clothing = entMan.GetComponent<ClothingComponent>(rig);
@@ -173,5 +196,97 @@ public sealed class CivilianRigTests
         });
 
         await pair.CleanReturnAsync();
+    }
+}
+
+[TestFixture]
+public sealed class CivilianRigInteractionTests : InteractionTest
+{
+    protected override string PlayerPrototype => "MobHuman";
+
+    private async Task AssertDoAfterEquipUnequipCycle(EntityUid rigUid)
+    {
+        var invSys = Server.System<InventorySystem>();
+
+        // Trigger delayed equip from active hand.
+        await Server.WaitPost(() =>
+        {
+            Assert.That(invSys.TryEquip(SPlayer, SPlayer, rigUid, "back", checkDoafter: true), Is.False,
+                "Delayed equip should start a DoAfter rather than equipping instantaneously.");
+        });
+
+        await RunTicks(2);
+        Assert.Multiple(() =>
+        {
+            Assert.That(ActiveDoAfters.Count(), Is.EqualTo(1));
+            Assert.That(invSys.TryGetSlotEntity(SPlayer, "back", out _), Is.False);
+        });
+
+        await AwaitDoAfters();
+        await Server.WaitAssertion(() =>
+        {
+            Assert.That(invSys.TryGetSlotEntity(SPlayer, "back", out var equipped), Is.True);
+            Assert.That(equipped, Is.EqualTo(rigUid));
+        });
+
+        // Trigger delayed unequip back into hand.
+        await Server.WaitPost(() =>
+        {
+            Assert.That(invSys.TryUnequip(SPlayer, SPlayer, "back", checkDoafter: true), Is.False,
+                "Delayed unequip should start a DoAfter rather than unequipping instantaneously.");
+        });
+
+        await RunTicks(2);
+        Assert.Multiple(() =>
+        {
+            Assert.That(ActiveDoAfters.Count(), Is.EqualTo(1));
+            Assert.That(invSys.TryGetSlotEntity(SPlayer, "back", out _), Is.True);
+        });
+
+        await AwaitDoAfters();
+        await Server.WaitAssertion(() =>
+        {
+            Assert.That(invSys.TryGetSlotEntity(SPlayer, "back", out _), Is.False);
+            Assert.That(HandSys.GetActiveItem((SPlayer, Hands)), Is.EqualTo(rigUid));
+        });
+    }
+
+    [Test]
+    public async Task TestInhandVisualsAndEquipUnequipDoAfter()
+    {
+        // Hold slim RIG in right hand and armored RIG in left hand and verify client hand layers.
+        var slimNet = await PlaceInHands(CivilianRigTests.SlimRigProto);
+        var sSlim = ToServer(slimNet);
+        var otherHand = Hands!.SortedHands.First(h => h != Hands.ActiveHandId);
+        var sArmored = await SpawnEntity(CivilianRigTests.ArmoredRigProto, SEntMan.GetCoordinates(PlayerCoords));
+
+        await Server.WaitPost(() =>
+        {
+            Assert.That(HandSys.TryPickup(SPlayer, sArmored, otherHand, checkActionBlocker: false, handsComp: Hands), Is.True);
+        });
+        await RunTicks(5);
+
+        await Client.WaitAssertion(() =>
+        {
+            var cHands = CEntMan.GetComponent<HandsComponent>(CPlayer);
+            var cSprite = CEntMan.GetComponent<SpriteComponent>(CPlayer);
+            var cSpriteSys = Client.System<SpriteSystem>();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(cHands.RevealedLayers[HandLocation.Right], Contains.Item("inhand-right"));
+                Assert.That(cHands.RevealedLayers[HandLocation.Left], Contains.Item("inhand-left"));
+                Assert.That(cSpriteSys.LayerMapTryGet((CPlayer, cSprite), "inhand-right", out _, false), Is.True);
+                Assert.That(cSpriteSys.LayerMapTryGet((CPlayer, cSprite), "inhand-left", out _, false), Is.True);
+            });
+        });
+
+        // Test DoAfter equip/unequip for slim RIG (in active right hand).
+        await AssertDoAfterEquipUnequipCycle(sSlim);
+
+        // Switch active hand to armored RIG and test its DoAfter equip/unequip cycle.
+        await Server.WaitPost(() => HandSys.SetActiveHand((SPlayer, Hands), otherHand));
+        await RunTicks(2);
+        await AssertDoAfterEquipUnequipCycle(sArmored);
     }
 }

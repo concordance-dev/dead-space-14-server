@@ -11,6 +11,9 @@
     quickEquip: false
     slots:
     - back
+    equipDelay: 1.5
+    unequipDelay: 1.5
+    equipWhileMoving: false
     equipSound:
       path: /Audio/DeadSpace14/Items/Rigs/rig_equip.ogg
       params:
@@ -89,6 +92,10 @@
   - type: Sprite
     sprite: DeadSpace14/Clothing/Back/Rigs/civilian_rig.rsi
     state: icon
+  - type: Item
+    sprite: DeadSpace14/Clothing/Back/Rigs/civilian_rig.rsi
+  - type: Clothing
+    sprite: DeadSpace14/Clothing/Back/Rigs/civilian_rig.rsi
 
 - type: entity
   parent: DS14ClothingRigBase
@@ -99,10 +106,16 @@
   - type: Sprite
     sprite: DeadSpace14/Clothing/Back/Rigs/civilian_rig_armored.rsi
     state: icon
+  - type: Item
+    sprite: DeadSpace14/Clothing/Back/Rigs/civilian_rig_armored.rsi
   - type: Clothing
+    sprite: DeadSpace14/Clothing/Back/Rigs/civilian_rig_armored.rsi
     quickEquip: false
     slots:
     - back
+    equipDelay: 2.5
+    unequipDelay: 2.5
+    equipWhileMoving: false
     equipSound:
       path: /Audio/DeadSpace14/Items/Rigs/rig_armored_equip.ogg
       params:
