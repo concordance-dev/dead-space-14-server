@@ -12,6 +12,9 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Content.Client\Content.Client.csproj" />
+    <ProjectReference Include="..\Content.DeadSpace14.Client\Content.DeadSpace14.Client.csproj" />
+    <ProjectReference Include="..\Content.DeadSpace14.Server\Content.DeadSpace14.Server.csproj" />
+    <ProjectReference Include="..\Content.DeadSpace14.Shared\Content.DeadSpace14.Shared.csproj" />
     <ProjectReference Include="..\Content.Goobstation.Client\Content.Goobstation.Client.csproj" />
     <ProjectReference Include="..\Content.Goobstation.Server\Content.Goobstation.Server.csproj" />
     <ProjectReference Include="..\Content.Goobstation.Shared\Content.Goobstation.Shared.csproj" />

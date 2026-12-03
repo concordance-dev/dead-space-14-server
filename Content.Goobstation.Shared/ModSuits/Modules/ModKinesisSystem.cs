@@ -79,12 +79,21 @@ public sealed partial class ModKinesisSystem : VirtualController
     {
         if (args.SenderSession.AttachedEntity is not { } user
             || !TryGetModule(user, out var module)
-            || module.Comp.Held != null
-            || !TryGetEntity(msg.Target, out var target)
+            || module.Comp.Held != null)
+            return;
+
+        if (!TryGetEntity(msg.Target, out var target)
             || !CanGrab(module, user, target.Value)
             || !_modSuit.TryGetModuleSuit(module, out var suit)
             || !_modSuit.TryUseCharge(suit, module.Comp.GrabPower))
+        {
+            if (module.Comp.GrabFailSound != null)
+                _audio.PlayPvs(module.Comp.GrabFailSound, user);
             return;
+        }
+
+        if (module.Comp.GrabSound != null)
+            _audio.PlayPvs(module.Comp.GrabSound, target.Value);
 
         if (TryComp<PullableComponent>(target, out var pullable) && pullable.BeingPulled)
             _pulling.TryStopPull(target.Value, pullable, user, true);

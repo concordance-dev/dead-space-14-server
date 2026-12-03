@@ -88,7 +88,8 @@ public sealed partial class ModSuitSystem : EntitySystem
     private void OnSuitMapInit(Entity<ModSuitComponent> ent, ref MapInitEvent args)
     {
         _actionContainer.EnsureAction(ent, ref ent.Comp.ActivateActionEntity, ent.Comp.ActivateAction);
-        _actionContainer.EnsureAction(ent, ref ent.Comp.DeployActionEntity, ent.Comp.DeployAction);
+        if (ent.Comp.Parts.Count > 0)
+            _actionContainer.EnsureAction(ent, ref ent.Comp.DeployActionEntity, ent.Comp.DeployAction);
 
         SpawnParts(ent);
         SpawnStartingModules(ent);
@@ -115,7 +116,8 @@ public sealed partial class ModSuitSystem : EntitySystem
             return;
 
         args.AddAction(ent.Comp.ActivateActionEntity);
-        args.AddAction(ent.Comp.DeployActionEntity);
+        if (ent.Comp.DeployActionEntity != null)
+            args.AddAction(ent.Comp.DeployActionEntity);
     }
 
     [SubscribeLocalEvent]

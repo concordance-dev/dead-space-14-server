@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 using Content.Client.Clothing;
+using Content.DeadSpace14.Shared.Rigs;
 using Content.Shared.Clothing;
-using Content.Shared.DeadSpace14.Rigs;
 using Content.Shared.Item;
 using Robust.Client.GameObjects;
 
-namespace Content.Client.DeadSpace14.Rigs;
+namespace Content.DeadSpace14.Client.Rigs;
 
 /// <summary>
 /// Appends the unshaded spinal healthbar sprite layer to worn RIG clothing visuals and triggers
 /// clothing layer updates when the RIG's healthbar appearance changes.
 /// </summary>
-public sealed class DS14RigHealthbarVisualizerSystem : VisualizerSystem<DS14RigHealthbarComponent>
+public sealed partial class DS14RigHealthbarVisualizerSystem : VisualizerSystem<DS14RigHealthbarComponent>
 {
-    [Dependency] private readonly SharedItemSystem _item = default!;
+    [Dependency] private SharedItemSystem _item = default!;
 
     public override void Initialize()
     {

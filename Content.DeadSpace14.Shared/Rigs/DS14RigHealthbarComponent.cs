@@ -4,7 +4,7 @@ using Robust.Shared.Audio;
 using Robust.Shared.GameStates;
 using Robust.Shared.Serialization;
 
-namespace Content.Shared.DeadSpace14.Rigs;
+namespace Content.DeadSpace14.Shared.Rigs;
 
 /// <summary>
 /// Displays a directional spinal healthbar overlay on a worn RIG and plays vitals audio cues

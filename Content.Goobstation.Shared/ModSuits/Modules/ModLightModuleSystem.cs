@@ -42,6 +42,12 @@ public sealed partial class ModLightModuleSystem : EntitySystem
 
     private EntityUid? GetLightTarget(Entity<ModLightModuleComponent> ent, EntityUid suit)
     {
-        return TryComp<ModSuitComponent>(suit, out var suitComp) ? _modSuit.GetPart((suit, suitComp), ent.Comp.Slot) : null;
+        if (!TryComp<ModSuitComponent>(suit, out var suitComp))
+            return null;
+
+        if (ent.Comp.Slot == "suit")
+            return suit;
+
+        return _modSuit.GetPart((suit, suitComp), ent.Comp.Slot);
     }
 }

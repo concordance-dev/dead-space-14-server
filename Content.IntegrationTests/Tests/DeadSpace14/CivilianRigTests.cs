@@ -4,6 +4,10 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Content.DeadSpace14.Shared.Rigs;
+using Content.Goobstation.Shared.ModSuits.Components;
+using Content.Goobstation.Shared.ModSuits.Modules;
+using Content.Goobstation.Shared.ModSuits.Systems;
 using Content.IntegrationTests.Tests.Interaction;
 using Content.Server.Station.Systems;
 using Content.Server.Storage.EntitySystems;
@@ -14,7 +18,6 @@ using Content.Shared.Damage;
 using Content.Shared.Damage.Components;
 using Content.Shared.Damage.Prototypes;
 using Content.Shared.Damage.Systems;
-using Content.Shared.DeadSpace14.Rigs;
 using Content.Shared.Explosion.Components;
 using Content.Shared.FixedPoint;
 using Content.Shared.Hands.Components;
@@ -26,7 +29,11 @@ using Content.Shared.Mobs.Systems;
 using Content.Shared.Preferences;
 using Content.Shared.Preferences.Loadouts;
 using Content.Shared.Sound.Components;
+using Content.Shared.Movement.Components;
+using Content.Shared.Power.Components;
 using Content.Shared.Storage;
+using Content.Shared.Weapons.Melee;
+using Content.Shared.Wires;
 using Robust.Client.GameObjects;
 using Robust.Shared.Audio;
 using Robust.Shared.Audio.Components;
@@ -555,6 +562,262 @@ public sealed class CivilianRigInteractionTests : InteractionTest
             var cSprite = CEntMan.GetComponent<SpriteComponent>(CPlayer);
             var cSpriteSys = Client.System<SpriteSystem>();
             Assert.That(cSpriteSys.LayerMapTryGet((CPlayer, cSprite), "back-healthbar", out _, false), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task TestRigModulesActivationLightKinesisLocatorAndSwapping()
+    {
+        var invSys = Server.System<InventorySystem>();
+        var modSuitSys = Server.System<ModSuitSystem>();
+        var pointLightSys = Server.System<SharedPointLightSystem>();
+        var wiresSys = Server.System<SharedWiresSystem>();
+        var damageSys = Server.System<DamageableSystem>();
+
+        var sRig = await SpawnEntity(CivilianRigTests.SlimRigProto, SEntMan.GetCoordinates(PlayerCoords));
+
+        await Server.WaitPost(() =>
+        {
+            Assert.That(invSys.TryEquip(SPlayer, sRig, "back", force: true), Is.True);
+        });
+        await RunTicks(5);
+
+        EntityUid flashlightMod = default;
+        EntityUid kinesisMod = default;
+        EntityUid locatorMod = default;
+
+        await Server.WaitAssertion(() =>
+        {
+            var modSuit = SEntMan.GetComponent<ModSuitComponent>(sRig);
+            Assert.Multiple(() =>
+            {
+                Assert.That(modSuit.Parts, Is.Empty);
+                Assert.That(modSuit.DeployActionEntity, Is.Null,
+                    "Partless slim RIGs should not spawn a Deploy Suit action.");
+                Assert.That(modSuit.ModulesContainer.ContainedEntities.Count, Is.EqualTo(3));
+            });
+
+            var battery = modSuitSys.GetBattery((sRig, modSuit));
+            Assert.That(battery, Is.Not.Null);
+            Assert.Multiple(() =>
+            {
+                Assert.That(battery!.Value.Comp.MaxCharge, Is.EqualTo(1000f));
+                Assert.That(SEntMan.HasComponent<BatterySelfRechargerComponent>(battery.Value.Owner), Is.True);
+            });
+
+            foreach (var mod in modSuit.ModulesContainer.ContainedEntities)
+            {
+                var protoId = SEntMan.GetComponent<MetaDataComponent>(mod).EntityPrototype?.ID;
+                switch (protoId)
+                {
+                    case "DS14RigModuleFlashlight":
+                        flashlightMod = mod;
+                        Assert.That(SEntMan.GetComponent<ModModuleComponent>(mod).Removable, Is.False);
+                        break;
+                    case "DS14RigModuleKinesis":
+                        kinesisMod = mod;
+                        break;
+                    case "DS14RigModuleLocator":
+                        locatorMod = mod;
+                        break;
+                }
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(flashlightMod, Is.Not.EqualTo(default(EntityUid)));
+                Assert.That(kinesisMod, Is.Not.EqualTo(default(EntityUid)));
+                Assert.That(locatorMod, Is.Not.EqualTo(default(EntityUid)));
+            });
+        });
+
+        // Activate RIG modules (partless theme spin-up is 0.2s).
+        await Server.WaitPost(() =>
+        {
+            var modSuit = SEntMan.GetComponent<ModSuitComponent>(sRig);
+            Assert.That(modSuitSys.TryToggleActivation((sRig, modSuit), SPlayer), Is.True);
+        });
+        await RunTicks(12);
+
+        await Server.WaitAssertion(() =>
+        {
+            var modSuit = SEntMan.GetComponent<ModSuitComponent>(sRig);
+            Assert.Multiple(() =>
+            {
+                Assert.That(modSuit.State, Is.EqualTo(ModSuitState.Active));
+                Assert.That(modSuit.Powered, Is.True);
+            });
+
+            // Toggle helmetless RIG shoulder flashlight.
+            Assert.That(modSuitSys.TryUseModule(flashlightMod, SPlayer), Is.True);
+            Assert.That(pointLightSys.TryGetLight(sRig, out var light), Is.True);
+            Assert.That(light!.Enabled, Is.True);
+            Assert.That(modSuitSys.TryUseModule(flashlightMod, SPlayer), Is.True);
+            Assert.That(light.Enabled, Is.False);
+
+            // Toggle Kinesis module.
+            Assert.That(modSuitSys.TryUseModule(kinesisMod, SPlayer), Is.True);
+            Assert.That(SEntMan.HasComponent<ModKinesisUserComponent>(SPlayer), Is.True);
+            Assert.That(modSuitSys.TryUseModule(kinesisMod, SPlayer), Is.True);
+        });
+        await RunTicks(1);
+
+        await Server.WaitAssertion(() =>
+        {
+            Assert.That(SEntMan.HasComponent<ModKinesisUserComponent>(SPlayer), Is.False);
+        });
+
+        // Spawn a nearby injured teammate wearing a RIG and test holographic locator ping + arrow.
+        var sTeammate = await SpawnEntity("MobHuman", SEntMan.GetCoordinates(PlayerCoords).Offset(new System.Numerics.Vector2(4f, 0f)));
+        var sTeammateRig = await SpawnEntity(CivilianRigTests.SlimRigProto, SEntMan.GetCoordinates(PlayerCoords));
+        await Server.WaitPost(() =>
+        {
+            Assert.That(invSys.TryEquip(sTeammate, sTeammateRig, "back", force: true), Is.True);
+            Assert.That(modSuitSys.TryUseModule(locatorMod, SPlayer), Is.True);
+
+            var foundArrow = false;
+            var metaQuery = SEntMan.EntityQueryEnumerator<MetaDataComponent>();
+            while (metaQuery.MoveNext(out _, out var meta))
+            {
+                if (meta.EntityPrototype?.ID == "DS14LocatorArrow")
+                {
+                    foundArrow = true;
+                    break;
+                }
+            }
+
+            Assert.That(foundArrow, Is.True, "Locator module should spawn a holographic direction arrow toward a nearby RIG signal.");
+        });
+
+        // Deactivate RIG, open panel, install Armor Booster module, and verify incoming blunt damage reduction.
+        var sArmorMod = await SpawnEntity("DS14RigModuleArmorBooster", SEntMan.GetCoordinates(PlayerCoords));
+        await Server.WaitPost(() =>
+        {
+            var modSuit = SEntMan.GetComponent<ModSuitComponent>(sRig);
+            Assert.That(modSuitSys.TryToggleActivation((sRig, modSuit), SPlayer), Is.True);
+        });
+        await RunTicks(12);
+
+        await Server.WaitPost(() =>
+        {
+            var modSuit = SEntMan.GetComponent<ModSuitComponent>(sRig);
+            var panel = SEntMan.GetComponent<WiresPanelComponent>(sRig);
+            Assert.That(wiresSys.TogglePanel(sRig, panel, true), Is.True);
+            Assert.That(modSuitSys.TryInstallModule((sRig, modSuit), sArmorMod, SPlayer), Is.True);
+            Assert.That(wiresSys.TogglePanel(sRig, panel, false), Is.True);
+            Assert.That(modSuitSys.TryToggleActivation((sRig, modSuit), SPlayer), Is.True);
+        });
+        await RunTicks(12);
+
+        await Server.WaitPost(() =>
+        {
+            Assert.That(modSuitSys.TryUseModule(sArmorMod, SPlayer), Is.True);
+            Assert.That(SEntMan.GetComponent<ModModuleComponent>(sArmorMod).Active, Is.True);
+
+            var blunt = ProtoMan.Index(CivilianRigTests.BluntDamageType);
+            Assert.That(damageSys.TryChangeDamage(SPlayer, new DamageSpecifier(blunt, FixedPoint2.New(20)),
+                out var dealt, targetPart: TargetBodyPart.Chest), Is.True);
+            Assert.That(dealt.GetTotal(), Is.LessThan(FixedPoint2.New(20)));
+        });
+    }
+
+    [Test]
+    public async Task TestRigStasisBoltSlowsMobAndRendersOverlay()
+    {
+        var invSys = Server.System<InventorySystem>();
+        var modSuitSys = Server.System<ModSuitSystem>();
+        var meleeSys = Server.System<SharedMeleeWeaponSystem>();
+
+        var sRig = await SpawnEntity(CivilianRigTests.ArmoredRigProto, SEntMan.GetCoordinates(PlayerCoords));
+        var sDummy = await SpawnEntity("MobHuman", SEntMan.GetCoordinates(PlayerCoords).Offset(new System.Numerics.Vector2(2.5f, 0f)));
+        var dummyNet = SEntMan.GetNetEntity(sDummy);
+
+        await Server.WaitPost(() =>
+        {
+            Assert.That(invSys.TryEquip(SPlayer, sRig, "back", force: true), Is.True);
+        });
+        await RunTicks(5);
+
+        EntityUid stasisMod = default;
+        float baseAttackRate = 0f;
+
+        await Server.WaitPost(() =>
+        {
+            var modSuit = SEntMan.GetComponent<ModSuitComponent>(sRig);
+            foreach (var mod in modSuit.ModulesContainer.ContainedEntities)
+            {
+                if (SEntMan.GetComponent<MetaDataComponent>(mod).EntityPrototype?.ID == "DS14RigModuleStasis")
+                {
+                    stasisMod = mod;
+                    break;
+                }
+            }
+
+            Assert.That(stasisMod, Is.Not.EqualTo(default(EntityUid)));
+            Assert.That(modSuitSys.TryToggleActivation((sRig, modSuit), SPlayer), Is.True);
+            baseAttackRate = meleeSys.GetAttackRate(sDummy, sDummy);
+        });
+        await RunTicks(12);
+
+        // Fire stasis discharge directly toward the target dummy.
+        await Server.WaitPost(() =>
+        {
+            var ev = new DS14RigStasisActionEvent
+            {
+                Performer = SPlayer,
+                Target = SEntMan.GetComponent<TransformComponent>(sDummy).Coordinates,
+            };
+            SEntMan.EventBus.RaiseLocalEvent(stasisMod, ev);
+            Assert.That(ev.Handled, Is.True);
+        });
+
+        await RunTicks(25);
+
+        await Server.WaitAssertion(() =>
+        {
+            Assert.That(SEntMan.TryGetComponent<DS14StasisedComponent>(sDummy, out var stasised), Is.True,
+                "Stasis discharge impact should apply DS14StasisedComponent to the target.");
+            Assert.Multiple(() =>
+            {
+                Assert.That(stasised!.MoveSpeedMultiplier, Is.EqualTo(0.25f));
+                Assert.That(stasised.AttackRateMultiplier, Is.EqualTo(0.35f));
+                Assert.That(SEntMan.GetComponent<MovementSpeedModifierComponent>(sDummy).WalkSpeedModifier, Is.EqualTo(0.25f).Within(0.01f));
+                Assert.That(meleeSys.GetAttackRate(sDummy, sDummy), Is.LessThan(baseAttackRate * 0.5f));
+            });
+        });
+
+        await Client.WaitAssertion(() =>
+        {
+            var cDummy = CEntMan.GetEntity(dummyNet);
+            var cSprite = CEntMan.GetComponent<SpriteComponent>(cDummy);
+            var cSpriteSys = Client.System<SpriteSystem>();
+            Assert.That(cSpriteSys.LayerMapTryGet((cDummy, cSprite), "ds14-stasis-field", out _, false), Is.True,
+                "Client should display unshaded stasis field overlay while target is stasised.");
+        });
+
+        // Expire stasis and verify movement speed + client overlay clean up.
+        await Server.WaitPost(() =>
+        {
+            var stasised = SEntMan.GetComponent<DS14StasisedComponent>(sDummy);
+            stasised.EndTime = STiming.CurTime;
+        });
+        await RunTicks(6);
+
+        await Server.WaitAssertion(() =>
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(SEntMan.HasComponent<DS14StasisedComponent>(sDummy), Is.False);
+                Assert.That(SEntMan.GetComponent<MovementSpeedModifierComponent>(sDummy).WalkSpeedModifier, Is.EqualTo(1f).Within(0.01f));
+            });
+        });
+
+        await Client.WaitAssertion(() =>
+        {
+            var cDummy = CEntMan.GetEntity(dummyNet);
+            var cSprite = CEntMan.GetComponent<SpriteComponent>(cDummy);
+            var cSpriteSys = Client.System<SpriteSystem>();
+            Assert.That(cSpriteSys.LayerMapTryGet((cDummy, cSprite), "ds14-stasis-field", out _, false), Is.False);
         });
     }
 }

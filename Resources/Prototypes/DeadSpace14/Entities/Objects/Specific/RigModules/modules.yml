@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+- type: entity
+  abstract: true
+  parent: BaseModsuitModule
+  id: DS14RigModuleBase
+  components:
+  - type: Sprite
+    sprite: DeadSpace14/Objects/Specific/RigModules/rig_modules.rsi
+    state: module
+
+- type: entity
+  parent: DS14RigModuleBase
+  id: DS14RigModuleFlashlight
+  name: RIG shoulder flashlight module
+  description: An integrated high-efficiency shoulder lamp that illuminates dark decks directly from the RIG frame without requiring a helmet.
+  components:
+  - type: Sprite
+    state: flashlight
+  - type: ModModule
+    moduleType: Toggle
+    complexity: 1
+    activePower: 0.4
+  - type: ModLightModule
+    slot: suit
+    radius: 6
+    energy: 2.5
+    color: "#d6eeff"
+
+- type: entity
+  parent: DS14RigModuleBase
+  id: DS14RigModuleKinesis
+  name: RIG kinesis module
+  description: A CEC gravimetric manipulator module that seizes unsecured cargo, tools, and bodies from a distance and launches them forward.
+  components:
+  - type: Sprite
+    state: kinesis
+  - type: ModModule
+    moduleType: Active
+    complexity: 3
+  - type: ModKinesisModule
+    range: 8
+    grabPower: 15
+    blacklist:
+      components:
+      - MobState
+    grabSound:
+      path: /Audio/DeadSpace14/Items/Rigs/kinesis_grab.ogg
+      params:
+        volume: -5
+        variation: 0.05
+    grabFailSound:
+      path: /Audio/DeadSpace14/Items/Rigs/kinesis_grabfail.ogg
+      params:
+        volume: -6
+    holdSound:
+      path: /Audio/DeadSpace14/Items/Rigs/kinesis_hold.ogg
+      params:
+        loop: true
+        volume: -7
+    throwSound:
+      path: /Audio/DeadSpace14/Items/Rigs/kinesis_launch.ogg
+      params:
+        volume: -4
+        variation: 0.05
+
+- type: entity
+  parent: DS14RigModuleBase
+  id: DS14RigModuleStasis
+  name: RIG stasis module
+  description: Fires a localized stasis distortion bolt that dramatically slows biological threats and fast-moving objects for several seconds.
+  components:
+  - type: Sprite
+    state: regulator
+  - type: ModModule
+    moduleType: Usable
+    complexity: 4
+    usePower: 180
+    cooldown: 3
+    action: ActionDS14RigStasis
+  - type: DS14RigStasisModule
+    projectilePrototype: DS14StasisBolt
+    shootSpeed: 14
+    stasisDuration: 5
+    impactRadius: 1.35
+    moveSpeedMultiplier: 0.25
+    attackRateMultiplier: 0.35
+    blastSound:
+      path: /Audio/DeadSpace14/Items/Rigs/stasis_blast.ogg
+      params:
+        volume: -5
+        variation: 0.05
+    hitLoopSound:
+      path: /Audio/DeadSpace14/Items/Rigs/stasis_loop.ogg
+      params:
+        volume: -5
+        variation: 0.04
+
+- type: entity
+  parent: DS14RigModuleBase
+  id: DS14RigModuleLocator
+  name: RIG holographic locator module
+  description: Pings nearby active and distress RIG transponders and projects a directional holo-arrow toward the highest-priority signal.
+  components:
+  - type: Sprite
+    state: pathfinder
+  - type: ModModule
+    moduleType: Usable
+    complexity: 2
+    usePower: 20
+    cooldown: 3
+  - type: DS14RigLocatorModule
+    maxRange: 120
+    arrowPrototype: DS14LocatorArrow
+    pingSound:
+      path: /Audio/DeadSpace14/Items/Rigs/rig_locator_ping.ogg
+      params:
+        volume: -6
+        variation: 0.03
+
+- type: entity
+  parent: DS14RigModuleBase
+  id: DS14RigModuleArmorBooster
+  name: RIG kinetic stabilizer module
+  description: Channels RIG capacitor power into reactive dampening fields that reduce physical impact and slashing damage while active.
+  components:
+  - type: Sprite
+    state: armor_booster
+  - type: ModModule
+    moduleType: Toggle
+    complexity: 4
+    activePower: 2.5
+  - type: ModArmorModule
+    modifiers:
+      coefficients:
+        Blunt: 0.8
+        Slash: 0.8
+        Piercing: 0.85

@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+- type: entity
+  parent: BaseBullet
+  id: DS14StasisBolt
+  name: stasis discharge
+  categories: [ HideSpawnMenu ]
+  components:
+  - type: Sprite
+    noRot: false
+    sprite: DeadSpace14/Effects/stasis.rsi
+    layers:
+    - state: stasis_bolt
+      shader: unshaded
+  - type: Projectile
+    impactEffect: null
+    damage: {}
+    deleteOnCollide: false
+    soundHit: null
+  - type: TimedDespawn
+    lifetime: 0.7
+  - type: DS14StasisProjectile
+    duration: 5
+    impactRadius: 1.35
+    moveSpeedMultiplier: 0.25
+    attackRateMultiplier: 0.35
+    impactEffect: DS14StasisImpactEffect
+    impactSound:
+      path: /Audio/DeadSpace14/Items/Rigs/stasis_loop.ogg
+      params:
+        volume: -5
+        variation: 0.04
+
+- type: entity
+  id: DS14StasisImpactEffect
+  categories: [ HideSpawnMenu ]
+  components:
+  - type: TimedDespawn
+    lifetime: 0.35
+  - type: Sprite
+    drawdepth: Effects
+    layers:
+    - shader: unshaded
+      map: [ "enum.EffectLayers.Unshaded" ]
+      sprite: DeadSpace14/Effects/stasis.rsi
+      state: stasis_impact
+  - type: EffectVisuals
+  - type: PointLight
+    color: "#66d9ff"
+    radius: 2.5
+    energy: 4
+    castShadows: false
+  - type: Tag
+    tags:
+    - HideContextMenu
+
+- type: entity
+  id: DS14LocatorArrow
+  categories: [ HideSpawnMenu ]
+  components:
+  - type: TimedDespawn
+    lifetime: 2.5
+  - type: Sprite
+    drawdepth: Effects
+    noRot: true
+    layers:
+    - shader: unshaded
+      map: [ "enum.EffectLayers.Unshaded" ]
+      sprite: DeadSpace14/Effects/locator.rsi
+      state: locator_arrow
+  - type: EffectVisuals
+  - type: Tag
+    tags:
+    - HideContextMenu

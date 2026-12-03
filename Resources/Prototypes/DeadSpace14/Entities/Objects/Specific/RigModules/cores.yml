@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+- type: entity
+  parent: PartModsuit
+  id: DS14RigCoreStandard
+  name: RIG capacitor core
+  description: A compact CEC self-recharging power core designed to run RIG stasis, kinesis, and telemetry modules.
+  components:
+  - type: Sprite
+    sprite: DeadSpace14/Objects/Specific/RigModules/rig_modules.rsi
+    state: regulator
+  - type: Icon
+    sprite: DeadSpace14/Objects/Specific/RigModules/rig_modules.rsi
+    state: regulator
+  - type: Tag
+    tags:
+    - ModsuitPart
+    - ModsuitCore
+  - type: ModCore
+  - type: Battery
+    maxCharge: 1000
+    startingCharge: 1000
+  - type: BatterySelfRecharger
+    autoRechargeRate: 8
+  - type: PhysicalComposition
+    materialComposition:
+      Steel: 100
+      Glass: 50
+  - type: StaticPrice
+    price: 120

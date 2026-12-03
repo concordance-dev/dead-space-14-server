@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+- type: modTheme
+  id: ModThemeDS14CivilianRig
+  name: ds14-rig-theme-civilian
+  complexityMax: 15
+  chargeDrain: 0
+  activationStepTime: 0.2
+  inbuiltModules:
+  - DS14RigModuleFlashlight
+  allowedModules:
+    tags:
+    - ModsuitModule

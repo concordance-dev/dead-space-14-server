@@ -34,6 +34,12 @@ public sealed partial class ModKinesisModuleComponent : Component
     public EntityWhitelist? Blacklist;
 
     [DataField]
+    public SoundSpecifier? GrabSound;
+
+    [DataField]
+    public SoundSpecifier? GrabFailSound;
+
+    [DataField]
     public SoundSpecifier HoldSound = new SoundPathSpecifier("/Audio/Weapons/weoweo.ogg", AudioParams.Default.WithLoop(true).WithVolume(-8f));
 
     [DataField]

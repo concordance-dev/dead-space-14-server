@@ -11,19 +11,19 @@ using Content.Shared.Mobs.Systems;
 using Robust.Shared.Audio.Systems;
 using Robust.Shared.Network;
 
-namespace Content.Shared.DeadSpace14.Rigs;
+namespace Content.DeadSpace14.Shared.Rigs;
 
 /// <summary>
 /// Updates equipped RIG spinal healthbar appearance data in response to equip, damage, and mob-state changes,
 /// and triggers vitals audio cues on server state transitions.
 /// </summary>
-public sealed class SharedDS14RigHealthbarSystem : EntitySystem
+public sealed partial class SharedDS14RigHealthbarSystem : EntitySystem
 {
-    [Dependency] private readonly INetManager _net = default!;
-    [Dependency] private readonly SharedAppearanceSystem _appearance = default!;
-    [Dependency] private readonly SharedAudioSystem _audio = default!;
-    [Dependency] private readonly InventorySystem _inventory = default!;
-    [Dependency] private readonly MobThresholdSystem _mobThresholds = default!;
+    [Dependency] private INetManager _net = default!;
+    [Dependency] private SharedAppearanceSystem _appearance = default!;
+    [Dependency] private SharedAudioSystem _audio = default!;
+    [Dependency] private InventorySystem _inventory = default!;
+    [Dependency] private MobThresholdSystem _mobThresholds = default!;
 
     public override void Initialize()
     {

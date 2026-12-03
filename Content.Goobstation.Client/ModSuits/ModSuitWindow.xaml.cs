@@ -69,6 +69,7 @@ public sealed partial class ModSuitWindow : FancyWindow
             ? "modsuit-ui-activate"
             : "modsuit-ui-deactivate");
         ActivateButton.Disabled = suit.State is ModSuitState.Activating or ModSuitState.Deactivating;
+        ToggleAllButton.Visible = suit.PartEntities.Count > 0;
         ToggleAllButton.Disabled = suit.State != ModSuitState.Inactive || suit.DeployQueue.Count > 0;
 
         UpdateCharge(ent);

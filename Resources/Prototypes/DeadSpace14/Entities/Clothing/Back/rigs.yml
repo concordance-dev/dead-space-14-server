@@ -70,10 +70,40 @@
     containers:
       storagebase: !type:Container
         ents: []
+      mod-core: !type:ContainerSlot
+      mod-parts: !type:Container
+        ents: []
+      mod-modules: !type:Container
+        ents: []
   - type: UserInterface
     interfaces:
       enum.StorageUiKey.Key:
         type: StorageBoundUserInterface
+      enum.ModSuitUiKey.Key:
+        type: ModSuitBoundUserInterface
+  - type: WiresPanel
+  - type: ItemSlots
+    slots:
+      mod-core:
+        name: modsuit-core-slot-name
+        startingItem: DS14RigCoreStandard
+        whitelist:
+          components:
+          - ModCore
+  - type: ModSuit
+    theme: ModThemeDS14CivilianRig
+    unpoweredSpeedModifier: 1.0
+    activateAction: ActionDS14RigActivate
+    activateSound:
+      path: /Audio/DeadSpace14/Items/Rigs/rig_equip.ogg
+      params:
+        volume: -7
+        variation: 0.05
+    deactivateSound:
+      path: /Audio/DeadSpace14/Items/Rigs/rig_unequip.ogg
+      params:
+        volume: -7
+        variation: 0.05
   - type: UseDelay
     delay: 0.5
   - type: ExplosionResistance
@@ -109,6 +139,23 @@
     sprite: DeadSpace14/Clothing/Back/Rigs/civilian_rig.rsi
   - type: Clothing
     sprite: DeadSpace14/Clothing/Back/Rigs/civilian_rig.rsi
+  - type: ModSuit
+    theme: ModThemeDS14CivilianRig
+    unpoweredSpeedModifier: 1.0
+    activateAction: ActionDS14RigActivate
+    activateSound:
+      path: /Audio/DeadSpace14/Items/Rigs/rig_equip.ogg
+      params:
+        volume: -7
+        variation: 0.05
+    deactivateSound:
+      path: /Audio/DeadSpace14/Items/Rigs/rig_unequip.ogg
+      params:
+        volume: -7
+        variation: 0.05
+    startingModules:
+    - DS14RigModuleKinesis
+    - DS14RigModuleLocator
 
 - type: entity
   parent: DS14ClothingRigBase
@@ -139,6 +186,23 @@
       params:
         volume: -7
         variation: 0.06
+  - type: ModSuit
+    theme: ModThemeDS14CivilianRig
+    unpoweredSpeedModifier: 1.0
+    activateAction: ActionDS14RigActivate
+    activateSound:
+      path: /Audio/DeadSpace14/Items/Rigs/rig_armored_equip.ogg
+      params:
+        volume: -7
+        variation: 0.05
+    deactivateSound:
+      path: /Audio/DeadSpace14/Items/Rigs/rig_armored_unequip.ogg
+      params:
+        volume: -7
+        variation: 0.05
+    startingModules:
+    - DS14RigModuleKinesis
+    - DS14RigModuleStasis
   - type: EmitSoundOnPickup
     sound:
       path: /Audio/_Goobstation/Items/handling/ammobox_pickup.ogg

@@ -46,6 +46,11 @@
   <Project Path="Content.Goobstation.UIKit/Content.Goobstation.UIKit.csproj" />
   <Project Path="Content.ModuleManager/Content.ModuleManager.csproj" />
   <!-- </Goob End> -->
+  <!-- <DeadSpace14 Start> -->
+  <Project Path="Content.DeadSpace14.Server/Content.DeadSpace14.Server.csproj" />
+  <Project Path="Content.DeadSpace14.Shared/Content.DeadSpace14.Shared.csproj" />
+  <Project Path="Content.DeadSpace14.Client/Content.DeadSpace14.Client.csproj" />
+  <!-- </DeadSpace14 End> -->
   <Project Path="Content.Tests/Content.Tests.csproj" />
   <Project Path="Content.Tools/Content.Tools.csproj" />
   <Project Path="Content.YAMLLinter/Content.YAMLLinter.csproj" />
