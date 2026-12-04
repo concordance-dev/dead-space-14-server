@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+using System.Numerics;
 using Content.Shared.Actions;
 using Content.Shared.DoAfter;
 using Content.Shared.Interaction;
@@ -81,6 +82,18 @@ public sealed partial class DS14StasisProjectileComponent : Component
 
     [DataField]
     public SoundSpecifier? ImpactSound;
+
+    [ViewVariables]
+    public bool HasTargetPoint;
+
+    [ViewVariables]
+    public MapId TargetMapId;
+
+    [ViewVariables]
+    public Vector2 TargetMapPos;
+
+    [ViewVariables]
+    public Vector2 TravelDir;
 
     [ViewVariables]
     public bool Triggered;

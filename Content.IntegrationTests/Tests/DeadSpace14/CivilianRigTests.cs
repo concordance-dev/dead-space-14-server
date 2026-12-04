@@ -4,14 +4,18 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Numerics;
 using Content.DeadSpace14.Shared.Rigs;
+using Content.Goobstation.Client.ModSuits;
 using Content.Goobstation.Shared.ModSuits.Components;
 using Content.Goobstation.Shared.ModSuits.Modules;
 using Content.Goobstation.Shared.ModSuits.Systems;
 using Content.IntegrationTests.Tests.Interaction;
 using Content.Server.Station.Systems;
 using Content.Server.Storage.EntitySystems;
+using Content.Shared._Goobstation.Wizard.FadingTimedDespawn;
 using Content.Shared._Shitmed.Targeting;
+using Content.Shared.Actions.Components;
 using Content.Shared.Armor;
 using Content.Shared.Clothing.Components;
 using Content.Shared.Damage;
@@ -35,11 +39,14 @@ using Content.Shared.Storage;
 using Content.Shared.Weapons.Melee;
 using Content.Shared.Wires;
 using Robust.Client.GameObjects;
+using Robust.Client.Graphics;
 using Robust.Shared.Audio;
 using Robust.Shared.Audio.Components;
 using Robust.Shared.ContentPack;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Localization;
+using Robust.Shared.Map;
+using Robust.Shared.Maths;
 using Robust.Shared.Prototypes;
 
 namespace Content.IntegrationTests.Tests.DeadSpace14;
@@ -1079,6 +1086,398 @@ public sealed class CivilianRigInteractionTests : InteractionTest
             {
                 Assert.That(SEntMan.GetComponent<Content.Shared.Light.Components.HandheldLightComponent>(sFlashlight).Activated, Is.True);
                 Assert.That(ActiveDoAfters.Any(), Is.False);
+            });
+        });
+    }
+
+    [Test]
+    public async Task TestRigActionToggleBackgroundsAnd360LocatorBeamTargetFade()
+    {
+        var invSys = Server.System<InventorySystem>();
+        var modSuitSys = Server.System<ModSuitSystem>();
+        var damageSys = Server.System<DamageableSystem>();
+        var thresholdSys = Server.System<MobThresholdSystem>();
+        var xformSys = Server.System<SharedTransformSystem>();
+
+        var sRig = await SpawnEntity(CivilianRigTests.SlimRigProto, SEntMan.GetCoordinates(PlayerCoords));
+        var sCorpse = await SpawnEntity("MobHuman", SEntMan.GetCoordinates(PlayerCoords).Offset(new Vector2(3f, 4f)));
+        var sCorpseRig = await SpawnEntity(CivilianRigTests.SlimRigProto, SEntMan.GetCoordinates(PlayerCoords));
+        var sAliveBystander = await SpawnEntity("MobHuman", SEntMan.GetCoordinates(PlayerCoords).Offset(new Vector2(2f, 0f)));
+        var sAliveRig = await SpawnEntity(CivilianRigTests.SlimRigProto, SEntMan.GetCoordinates(PlayerCoords));
+
+        EntityUid kinesisMod = default;
+        EntityUid locatorMod = default;
+
+        await Server.WaitPost(() =>
+        {
+            Assert.That(invSys.TryEquip(SPlayer, sRig, "back", force: true), Is.True);
+            Assert.That(invSys.TryEquip(sCorpse, sCorpseRig, "back", force: true), Is.True);
+            Assert.That(invSys.TryEquip(sAliveBystander, sAliveRig, "back", force: true), Is.True);
+
+            Assert.That(thresholdSys.TryGetThresholdForState(sCorpse, MobState.Critical, out var critThreshold), Is.True);
+            Assert.That(thresholdSys.TryGetThresholdForState(sCorpse, MobState.Dead, out var deadThreshold), Is.True);
+            var blunt = ProtoMan.Index(CivilianRigTests.BluntDamageType);
+            var halfLethal = deadThreshold!.Value / 2 + FixedPoint2.New(15);
+            Assert.That(damageSys.TryChangeDamage(sCorpse, new DamageSpecifier(blunt, halfLethal),
+                ignoreResistances: true, targetPart: TargetBodyPart.Chest), Is.True);
+            Assert.That(damageSys.TryChangeDamage(sCorpse, new DamageSpecifier(blunt, halfLethal),
+                ignoreResistances: true, targetPart: TargetBodyPart.Groin), Is.True);
+            Assert.That(SEntMan.GetComponent<MobStateComponent>(sCorpse).CurrentState, Is.EqualTo(MobState.Dead));
+
+            var modSuit = SEntMan.GetComponent<ModSuitComponent>(sRig);
+            foreach (var mod in modSuit.ModulesContainer.ContainedEntities)
+            {
+                var id = SEntMan.GetComponent<MetaDataComponent>(mod).EntityPrototype?.ID;
+                if (id == "DS14RigModuleKinesis")
+                    kinesisMod = mod;
+                else if (id == "DS14RigModuleLocator")
+                    locatorMod = mod;
+            }
+
+            Assert.That(modSuitSys.TryToggleActivation((sRig, modSuit), SPlayer), Is.True);
+        });
+        await RunTicks(12);
+
+        // Verify RIG power and module toggle actions expose BackgroundOn and reflect Toggled state.
+        await Server.WaitAssertion(() =>
+        {
+            var modSuit = SEntMan.GetComponent<ModSuitComponent>(sRig);
+            var activateAction = SEntMan.GetComponent<ActionComponent>(modSuit.ActivateActionEntity!.Value);
+            var kinesisAction = SEntMan.GetComponent<ActionComponent>(SEntMan.GetComponent<ModModuleComponent>(kinesisMod).ActionEntity!.Value);
+            var locatorAction = SEntMan.GetComponent<ActionComponent>(SEntMan.GetComponent<ModModuleComponent>(locatorMod).ActionEntity!.Value);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(activateAction.Toggled, Is.True);
+                Assert.That(activateAction.BackgroundOn, Is.Not.Null);
+                Assert.That(kinesisAction.BackgroundOn, Is.Not.Null);
+                Assert.That(locatorAction.BackgroundOn, Is.Not.Null);
+                Assert.That(kinesisAction.Toggled, Is.False);
+            });
+
+            Assert.That(modSuitSys.TryUseModule(kinesisMod, SPlayer), Is.True);
+            Assert.That(kinesisAction.Toggled, Is.True);
+            Assert.That(modSuitSys.TryUseModule(kinesisMod, SPlayer), Is.True);
+            Assert.That(kinesisAction.Toggled, Is.False);
+        });
+
+        // Ping locator: dead corpse priority should beat closer healthy bystander,
+        // spawning 360-rotated arrow + beam segments + target diamond directly on corpse.
+        NetEntity arrowNet = default;
+        NetEntity targetNet = default;
+        List<NetEntity> beamNets = new();
+
+        await Server.WaitPost(() =>
+        {
+            Assert.That(modSuitSys.TryUseModule(locatorMod, SPlayer), Is.True);
+
+            var locatorAction = SEntMan.GetComponent<ActionComponent>(SEntMan.GetComponent<ModModuleComponent>(locatorMod).ActionEntity!.Value);
+            Assert.That(locatorAction.Toggled, Is.True);
+
+            var playerPos = xformSys.GetMapCoordinates(SPlayer).Position;
+            var corpsePos = xformSys.GetMapCoordinates(sCorpse).Position;
+            var expectedAngle = (corpsePos - playerPos).ToWorldAngle();
+
+            EntityUid arrowUid = default;
+            EntityUid targetUid = default;
+            var beams = new List<EntityUid>();
+
+            var query = SEntMan.EntityQueryEnumerator<MetaDataComponent, TransformComponent>();
+            while (query.MoveNext(out var uid, out var meta, out _))
+            {
+                switch (meta.EntityPrototype?.ID)
+                {
+                    case "DS14LocatorArrow":
+                        arrowUid = uid;
+                        break;
+                    case "DS14LocatorBeam":
+                        beams.Add(uid);
+                        break;
+                    case "DS14LocatorTarget":
+                        targetUid = uid;
+                        break;
+                }
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(arrowUid, Is.Not.EqualTo(default(EntityUid)));
+                Assert.That(targetUid, Is.Not.EqualTo(default(EntityUid)));
+                Assert.That(beams.Count, Is.GreaterThanOrEqualTo(3));
+
+                var arrowRot = xformSys.GetWorldRotation(arrowUid);
+                Assert.That((arrowRot - expectedAngle).Theta, Is.EqualTo(0.0).Within(0.03),
+                    "Locator arrow should point at exact 360-degree bearing toward the corpse rather than snapping to 4 cardinal directions.");
+
+                var beamRot = xformSys.GetWorldRotation(beams[0]);
+                Assert.That((beamRot - expectedAngle).Theta, Is.EqualTo(0.0).Within(0.03));
+
+                var targetPos = xformSys.GetMapCoordinates(targetUid).Position;
+                Assert.That((targetPos - corpsePos).Length(), Is.LessThan(0.05f),
+                    "Locator target marker should be placed directly on the dead corpse.");
+            });
+
+            arrowNet = SEntMan.GetNetEntity(arrowUid);
+            targetNet = SEntMan.GetNetEntity(targetUid);
+            beamNets = beams.Select(b => SEntMan.GetNetEntity(b)).ToList();
+        });
+
+        await RunTicks(5);
+
+        await Client.WaitAssertion(() =>
+        {
+            var cArrow = CEntMan.GetEntity(arrowNet);
+            var cTarget = CEntMan.GetEntity(targetNet);
+            var cBeam = CEntMan.GetEntity(beamNets[0]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(CEntMan.GetComponent<SpriteComponent>(cArrow).NoRotation, Is.False);
+                Assert.That(CEntMan.GetComponent<SpriteComponent>(cBeam).NoRotation, Is.False);
+                Assert.That(CEntMan.GetComponent<SpriteComponent>(cArrow).Color.A, Is.EqualTo(1f).Within(0.01f));
+                Assert.That(CEntMan.GetComponent<SpriteComponent>(cTarget).Color.A, Is.EqualTo(1f).Within(0.01f));
+            });
+        });
+
+        // Advance past the 1.5s hold duration into the 1.0s smooth fade-out phase.
+        await RunTicks(55);
+
+        await Server.WaitAssertion(() =>
+        {
+            var sArrow = SEntMan.GetEntity(arrowNet);
+            var sTarget = SEntMan.GetEntity(targetNet);
+            var sBeam = SEntMan.GetEntity(beamNets[0]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(SEntMan.GetComponent<FadingTimedDespawnComponent>(sArrow).FadeOutStarted, Is.True);
+                Assert.That(SEntMan.GetComponent<FadingTimedDespawnComponent>(sBeam).FadeOutStarted, Is.True);
+                Assert.That(SEntMan.GetComponent<FadingTimedDespawnComponent>(sTarget).FadeOutStarted, Is.True);
+            });
+        });
+
+        await Client.WaitAssertion(() =>
+        {
+            var cArrow = CEntMan.GetEntity(arrowNet);
+            var cTarget = CEntMan.GetEntity(targetNet);
+            Assert.Multiple(() =>
+            {
+                Assert.That(CEntMan.GetComponent<SpriteComponent>(cArrow).Color.A, Is.LessThan(0.95f));
+                Assert.That(CEntMan.GetComponent<SpriteComponent>(cTarget).Color.A, Is.LessThan(0.95f));
+            });
+        });
+
+        // Advance past the end of fade-out (total 2.5s) and verify clean despawn + action highlight reset.
+        await RunTicks(40);
+
+        await Server.WaitAssertion(() =>
+        {
+            var remaining = 0;
+            var query = SEntMan.EntityQueryEnumerator<MetaDataComponent>();
+            while (query.MoveNext(out _, out var meta))
+            {
+                if (meta.EntityPrototype?.ID is "DS14LocatorArrow" or "DS14LocatorBeam" or "DS14LocatorTarget")
+                    remaining++;
+            }
+
+            var locatorAction = SEntMan.GetComponent<ActionComponent>(SEntMan.GetComponent<ModModuleComponent>(locatorMod).ActionEntity!.Value);
+            Assert.Multiple(() =>
+            {
+                Assert.That(remaining, Is.EqualTo(0));
+                Assert.That(locatorAction.Toggled, Is.False);
+            });
+        });
+    }
+
+    [Test]
+    public async Task TestRigStasisDetonatesAtTargetedFloorPoint()
+    {
+        var invSys = Server.System<InventorySystem>();
+        var modSuitSys = Server.System<ModSuitSystem>();
+        var xformSys = Server.System<SharedTransformSystem>();
+
+        var sRig = await SpawnEntity(CivilianRigTests.ArmoredRigProto, SEntMan.GetCoordinates(PlayerCoords));
+        var floorTargetCoords = SEntMan.GetCoordinates(PlayerCoords).Offset(new Vector2(3f, 3f));
+        // Offset dummy to the side of the floor target (0.8m away -> inside 1.35m burst, off the direct flight ray).
+        var sDummy = await SpawnEntity("MobHuman", SEntMan.GetCoordinates(PlayerCoords).Offset(new Vector2(3.8f, 3f)));
+
+        EntityUid stasisMod = default;
+        Vector2 targetWorldPos = default;
+
+        await Server.WaitPost(() =>
+        {
+            Assert.That(invSys.TryEquip(SPlayer, sRig, "back", force: true), Is.True);
+            var modSuit = SEntMan.GetComponent<ModSuitComponent>(sRig);
+            foreach (var mod in modSuit.ModulesContainer.ContainedEntities)
+            {
+                if (SEntMan.GetComponent<MetaDataComponent>(mod).EntityPrototype?.ID == "DS14RigModuleStasis")
+                {
+                    stasisMod = mod;
+                    break;
+                }
+            }
+
+            Assert.That(stasisMod, Is.Not.EqualTo(default(EntityUid)));
+            Assert.That(modSuitSys.TryToggleActivation((sRig, modSuit), SPlayer), Is.True);
+            targetWorldPos = xformSys.ToMapCoordinates(floorTargetCoords).Position;
+        });
+        await RunTicks(12);
+
+        await Server.WaitPost(() =>
+        {
+            var ev = new DS14RigStasisActionEvent
+            {
+                Performer = SPlayer,
+                Target = floorTargetCoords,
+            };
+            SEntMan.EventBus.RaiseLocalEvent(stasisMod, ev);
+            Assert.That(ev.Handled, Is.True);
+        });
+
+        // Travel ~4.24m at 14m/s (~0.30s = ~10 ticks); run 16 ticks so impact effect is still alive (<0.35s after impact).
+        await RunTicks(16);
+
+        await Server.WaitAssertion(() =>
+        {
+            EntityUid impactUid = default;
+            var activeBolts = 0;
+            var query = SEntMan.EntityQueryEnumerator<MetaDataComponent>();
+            while (query.MoveNext(out var uid, out var meta))
+            {
+                if (meta.EntityPrototype?.ID == "DS14StasisImpactEffect")
+                    impactUid = uid;
+                else if (meta.EntityPrototype?.ID == "DS14StasisBolt")
+                    activeBolts++;
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(activeBolts, Is.EqualTo(0), "Stasis bolt should detonate upon reaching the clicked floor coordinate.");
+                Assert.That(impactUid, Is.Not.EqualTo(default(EntityUid)));
+                Assert.That((xformSys.GetMapCoordinates(impactUid).Position - targetWorldPos).Length(), Is.LessThan(0.15f),
+                    "Stasis impact burst should spawn at the clicked floor coordinate.");
+                Assert.That(SEntMan.HasComponent<DS14StasisedComponent>(sDummy), Is.True,
+                    "Floor detonation AoE should stasis nearby targets even when no obstacle blocked the bolt.");
+            });
+        });
+    }
+
+    [Test]
+    public async Task TestRigKinesisVisualSpritesAndHoldState()
+    {
+        var invSys = Server.System<InventorySystem>();
+        var modSuitSys = Server.System<ModSuitSystem>();
+        var cSpriteSys = Client.System<SpriteSystem>();
+        var overlayMan = Client.ResolveDependency<IOverlayManager>();
+
+        var sRig = await SpawnEntity(CivilianRigTests.SlimRigProto, SEntMan.GetCoordinates(PlayerCoords));
+        var targetCoords = SEntMan.GetCoordinates(TargetCoords);
+        var sTarget = await SpawnEntity("Crowbar", targetCoords);
+        var sArmorMod = await SpawnEntity("DS14RigModuleArmorBooster", SEntMan.GetCoordinates(PlayerCoords).Offset(new Vector2(0f, 1f)));
+
+        EntityUid kinesisMod = default;
+        NetEntity kinesisNet = default;
+        NetEntity armorNet = default;
+        NetEntity targetNet = default;
+        NetCoordinates targetNetCoords = default;
+
+        await Server.WaitPost(() =>
+        {
+            Assert.That(invSys.TryEquip(SPlayer, sRig, "back", force: true), Is.True);
+            var modSuit = SEntMan.GetComponent<ModSuitComponent>(sRig);
+            foreach (var mod in modSuit.ModulesContainer.ContainedEntities)
+            {
+                if (SEntMan.GetComponent<MetaDataComponent>(mod).EntityPrototype?.ID == "DS14RigModuleKinesis")
+                {
+                    kinesisMod = mod;
+                    break;
+                }
+            }
+
+            Assert.That(kinesisMod, Is.Not.EqualTo(default(EntityUid)));
+            Assert.That(modSuitSys.TryToggleActivation((sRig, modSuit), SPlayer), Is.True);
+            kinesisNet = SEntMan.GetNetEntity(kinesisMod);
+            armorNet = SEntMan.GetNetEntity(sArmorMod);
+            targetNet = SEntMan.GetNetEntity(sTarget);
+            targetNetCoords = SEntMan.GetNetCoordinates(targetCoords);
+        });
+        await RunTicks(12);
+
+        await Server.WaitPost(() =>
+        {
+            Assert.That(modSuitSys.TryUseModule(kinesisMod, SPlayer), Is.True);
+        });
+        await RunTicks(2);
+
+        await Client.WaitPost(() =>
+        {
+            CEntMan.EntityNetManager.SendSystemNetworkMessage(new ModKinesisGrabEvent
+            {
+                Target = targetNet,
+                Cursor = targetNetCoords,
+            });
+        });
+        await RunTicks(8);
+
+        await Server.WaitAssertion(() =>
+        {
+            var sKinesisComp = SEntMan.GetComponent<ModKinesisModuleComponent>(kinesisMod);
+            Assert.Multiple(() =>
+            {
+                Assert.That(sKinesisComp.User, Is.EqualTo(SPlayer));
+                Assert.That(sKinesisComp.Held, Is.EqualTo(sTarget));
+                Assert.That(SEntMan.HasComponent<ModKinesisHeldComponent>(sTarget), Is.True);
+            });
+        });
+
+        await Client.WaitAssertion(() =>
+        {
+            Assert.That(overlayMan.HasOverlay<ModKinesisBeamOverlay>(), Is.True,
+                "ModKinesisBeamOverlay should be registered on client.");
+
+            var cKinesisMod = CEntMan.GetEntity(kinesisNet);
+            var cTarget = CEntMan.GetEntity(targetNet);
+            var cArmorMod = CEntMan.GetEntity(armorNet);
+
+            var kinesisComp = CEntMan.GetComponent<ModKinesisModuleComponent>(cKinesisMod);
+            var kinesisProto = CEntMan.GetComponent<MetaDataComponent>(cKinesisMod).EntityPrototype!;
+            var armorProto = CEntMan.GetComponent<MetaDataComponent>(cArmorMod).EntityPrototype!;
+
+            var beamTex = cSpriteSys.GetFrame(kinesisComp.BeamSprite!, TimeSpan.Zero);
+            var gripTex = cSpriteSys.Frame0(kinesisComp.GripSprite!);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(kinesisComp.BeamSprite, Is.Not.Null);
+                Assert.That(kinesisComp.GripSprite, Is.Not.Null);
+                Assert.That(beamTex, Is.Not.Null);
+                Assert.That(gripTex, Is.Not.Null);
+                Assert.That(beamTex.Size, Is.EqualTo(new Vector2i(32, 32)));
+                Assert.That(gripTex.Size, Is.EqualTo(new Vector2i(32, 32)));
+                Assert.That(cSpriteSys.Frame0(kinesisProto), Is.Not.Null);
+                Assert.That(cSpriteSys.Frame0(armorProto), Is.Not.Null);
+                Assert.That(kinesisComp.User, Is.EqualTo(CPlayer));
+                Assert.That(kinesisComp.Held, Is.EqualTo(cTarget));
+                Assert.That(CEntMan.HasComponent<ModKinesisHeldComponent>(cTarget), Is.True);
+            });
+        });
+
+        await Client.WaitPost(() =>
+        {
+            CEntMan.EntityNetManager.SendSystemNetworkMessage(new ModKinesisReleaseEvent());
+        });
+        await RunTicks(8);
+
+        await Client.WaitAssertion(() =>
+        {
+            var cKinesisMod = CEntMan.GetEntity(kinesisNet);
+            var cTarget = CEntMan.GetEntity(targetNet);
+            var kinesisComp = CEntMan.GetComponent<ModKinesisModuleComponent>(cKinesisMod);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(kinesisComp.Held, Is.Null);
+                Assert.That(CEntMan.HasComponent<ModKinesisHeldComponent>(cTarget), Is.False);
             });
         });
     }

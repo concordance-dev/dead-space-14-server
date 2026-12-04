@@ -60,17 +60,58 @@
   id: DS14LocatorArrow
   categories: [ HideSpawnMenu ]
   components:
-  - type: TimedDespawn
-    lifetime: 2.5
+  - type: FadingTimedDespawn
+    lifetime: 1.5
+    fadeOutTime: 1.0
   - type: Sprite
-    drawdepth: Effects
-    noRot: true
+    drawdepth: Overlays
+    noRot: false
     layers:
     - shader: unshaded
       map: [ "enum.EffectLayers.Unshaded" ]
       sprite: DeadSpace14/Effects/locator.rsi
       state: locator_arrow
-  - type: EffectVisuals
+  - type: AnimationPlayer
+  - type: Tag
+    tags:
+    - HideContextMenu
+
+- type: entity
+  id: DS14LocatorBeam
+  categories: [ HideSpawnMenu ]
+  components:
+  - type: FadingTimedDespawn
+    lifetime: 1.5
+    fadeOutTime: 1.0
+  - type: Sprite
+    drawdepth: Overlays
+    noRot: false
+    layers:
+    - shader: unshaded
+      map: [ "enum.EffectLayers.Unshaded" ]
+      sprite: DeadSpace14/Effects/locator.rsi
+      state: locator_beam
+  - type: AnimationPlayer
+  - type: Tag
+    tags:
+    - HideContextMenu
+
+- type: entity
+  id: DS14LocatorTarget
+  categories: [ HideSpawnMenu ]
+  components:
+  - type: FadingTimedDespawn
+    lifetime: 1.5
+    fadeOutTime: 1.0
+  - type: Sprite
+    drawdepth: Overlays
+    noRot: true
+    layers:
+    - shader: unshaded
+      map: [ "enum.EffectLayers.Unshaded" ]
+      sprite: DeadSpace14/Effects/locator.rsi
+      state: locator_target
+  - type: AnimationPlayer
   - type: Tag
     tags:
     - HideContextMenu

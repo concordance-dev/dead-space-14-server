@@ -68,6 +68,10 @@ public sealed partial class ModSuitWindow : FancyWindow
         ActivateButton.Text = Loc.GetString(suit.State is ModSuitState.Inactive or ModSuitState.Deactivating
             ? "modsuit-ui-activate"
             : "modsuit-ui-deactivate");
+        var suitActive = suit.State is ModSuitState.Active or ModSuitState.Activating;
+        ActivateButton.ToggleMode = true;
+        ActivateButton.Pressed = suitActive;
+        ActivateButton.ModulateSelfOverride = suitActive ? Color.FromHex("#7ce8ff") : null;
         ActivateButton.Disabled = suit.State is ModSuitState.Activating or ModSuitState.Deactivating;
         ToggleAllButton.Visible = suit.PartEntities.Count > 0;
         ToggleAllButton.Disabled = suit.State != ModSuitState.Inactive || suit.DeployQueue.Count > 0;
@@ -181,6 +185,7 @@ public sealed partial class ModSuitWindow : FancyWindow
         if (row.Use is { } use)
         {
             use.Pressed = module.Active;
+            use.ModulateSelfOverride = module.Active ? Color.FromHex("#7ce8ff") : null;
             use.Text = Loc.GetString(module.Type == ModModuleType.Usable
                 ? "modsuit-ui-module-use"
                 : module.Active ? "modsuit-ui-module-off" : "modsuit-ui-module-on");

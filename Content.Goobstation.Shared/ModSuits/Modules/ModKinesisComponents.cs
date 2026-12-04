@@ -3,6 +3,7 @@ using Robust.Shared.Audio;
 using Robust.Shared.GameStates;
 using Robust.Shared.Map;
 using Robust.Shared.Serialization;
+using Robust.Shared.Utility;
 
 namespace Content.Goobstation.Shared.ModSuits.Modules;
 
@@ -53,6 +54,18 @@ public sealed partial class ModKinesisModuleComponent : Component
 
     [DataField, AutoNetworkedField]
     public EntityUid? Held;
+
+    [DataField]
+    public SpriteSpecifier? BeamSprite = new SpriteSpecifier.Rsi(new ResPath("/Textures/DeadSpace14/Effects/stasis.rsi"), "kinesis_beam");
+
+    [DataField]
+    public SpriteSpecifier? GripSprite = new SpriteSpecifier.Rsi(new ResPath("/Textures/DeadSpace14/Effects/stasis.rsi"), "kinesis_grip");
+
+    [DataField]
+    public float BeamWidth = 1f;
+
+    [DataField]
+    public Color BeamColor = Color.White;
 
     [ViewVariables]
     public MapCoordinates? Cursor;

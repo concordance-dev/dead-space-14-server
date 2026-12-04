@@ -109,12 +109,13 @@ public sealed partial class SharedDS14RigStasisSystem : EntitySystem
 
         var xform = Transform(user);
         var fromMap = _transform.GetMapCoordinates(user, xform);
-        var dir = targetMapId == fromMap.MapId
-            ? targetWorldPos - fromMap.Position
-            : _transform.GetWorldRotation(xform).ToWorldVec();
+        var sameMap = targetMapId == fromMap.MapId;
+        var delta = sameMap ? targetWorldPos - fromMap.Position : Vector2.Zero;
+        var distance = delta.Length();
 
-        if (dir.LengthSquared() < 0.001f)
-            dir = _transform.GetWorldRotation(xform).ToWorldVec();
+        var dir = sameMap && distance >= 0.001f
+            ? delta / distance
+            : _transform.GetWorldRotation(xform).ToWorldVec();
 
         if (dir.LengthSquared() < 0.001f)
             dir = Vector2.UnitY;
@@ -133,11 +134,35 @@ public sealed partial class SharedDS14RigStasisSystem : EntitySystem
             boltComp.DoAfterDelayMultiplier = module.Comp.DoAfterDelayMultiplier;
             boltComp.MinimumActionDelay = module.Comp.MinimumActionDelay;
             boltComp.ImpactSound = module.Comp.HitLoopSound ?? boltComp.ImpactSound;
+
+            if (sameMap)
+            {
+                boltComp.HasTargetPoint = true;
+                boltComp.TargetMapId = targetMapId;
+                boltComp.TargetMapPos = targetWorldPos;
+                boltComp.TravelDir = dir;
+            }
+        }
+
+        if (sameMap && distance < 0.1f)
+        {
+            if (TryComp<ProjectileComponent>(bolt, out var projComp))
+                projComp.Shooter = user;
+
+            if (boltComp != null)
+                DetonateStasis((bolt, boltComp));
+
+            return;
+        }
+
+        if (sameMap && TryComp<TimedDespawnComponent>(bolt, out var despawn))
+        {
+            var travelTime = distance / MathF.Max(module.Comp.ShootSpeed, 1f);
+            despawn.Lifetime = MathF.Max(despawn.Lifetime, travelTime + 0.2f);
         }
 
         EntityUid? suitUid = _modSuit.TryGetModuleSuit(module.Owner, out var suit) ? suit.Owner : null;
-        var userVel = _physics.GetMapLinearVelocity(user);
-        _gun.ShootProjectile(bolt, dir, userVel, suitUid, user, module.Comp.ShootSpeed);
+        _gun.ShootProjectile(bolt, dir, Vector2.Zero, suitUid, user, module.Comp.ShootSpeed);
     }
 
     private void OnBoltCollide(Entity<DS14StasisProjectileComponent> ent, ref StartCollideEvent args)
@@ -388,6 +413,20 @@ public sealed partial class SharedDS14RigStasisSystem : EntitySystem
 
         if (_net.IsClient)
             return;
+
+        var boltQuery = EntityQueryEnumerator<DS14StasisProjectileComponent, TransformComponent>();
+        while (boltQuery.MoveNext(out var boltUid, out var boltComp, out var boltXform))
+        {
+            if (boltComp.Triggered || !boltComp.HasTargetPoint || boltXform.MapID != boltComp.TargetMapId)
+                continue;
+
+            var currentPos = _transform.GetMapCoordinates(boltUid, boltXform).Position;
+            if (Vector2.Dot(currentPos - boltComp.TargetMapPos, boltComp.TravelDir) < 0f)
+                continue;
+
+            _transform.SetMapCoordinates((boltUid, boltXform), new MapCoordinates(boltComp.TargetMapPos, boltComp.TargetMapId));
+            DetonateStasis((boltUid, boltComp));
+        }
 
         var now = _timing.CurTime;
         _expired.Clear();

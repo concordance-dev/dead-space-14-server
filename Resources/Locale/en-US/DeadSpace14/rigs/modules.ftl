@@ -7,12 +7,16 @@ ds14-rig-locator-signal-dead = Flatline beacon detected: RIG ~{ $distance } m aw
 
 ent-ActionDS14RigActivate = Toggle RIG systems
     .desc = Power your RIG modules online or shut them down to remove the frame.
+ent-ActionDS14RigModule = Use RIG module
+    .desc = Toggle or activate this RIG module.
 ent-ActionDS14RigStasis = Stasis discharge
     .desc = Fire a stasis burst toward the target location, dramatically slowing caught creatures and moving objects.
 
 ent-DS14StasisBolt = stasis discharge
 ent-DS14StasisImpactEffect = stasis burst
 ent-DS14LocatorArrow = RIG locator vector
+ent-DS14LocatorBeam = RIG locator beam
+ent-DS14LocatorTarget = RIG locator marker
 
 ent-DS14RigCoreStandard = RIG capacitor core
     .desc = A compact CEC self-recharging power core designed to run RIG stasis, kinesis, and telemetry modules.

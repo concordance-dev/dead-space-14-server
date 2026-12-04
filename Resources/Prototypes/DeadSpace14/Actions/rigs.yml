@@ -14,8 +14,22 @@
     icon:
       sprite: DeadSpace14/Objects/Specific/RigModules/rig_modules.rsi
       state: module
+    backgroundOn: DeadSpace14/Interface/Actions/rig_action_on.png
   - type: InstantAction
     event: !type:ModSuitActivateActionEvent
+
+- type: entity
+  parent: ActionModModule
+  id: ActionDS14RigModule
+  name: Use RIG module
+  description: Toggle or activate this RIG module.
+  categories: [ HideSpawnMenu ]
+  components:
+  - type: Action
+    itemIconStyle: BigItem
+    backgroundOn: DeadSpace14/Interface/Actions/rig_action_on.png
+  - type: InstantAction
+    event: !type:ModModuleActionEvent
 
 - type: entity
   parent: BaseAction
@@ -27,6 +41,7 @@
   - type: Action
     checkCanInteract: true
     itemIconStyle: BigItem
+    backgroundOn: DeadSpace14/Interface/Actions/rig_action_on.png
   - type: TargetAction
     checkCanAccess: false
     range: 9

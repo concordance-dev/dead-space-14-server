@@ -33,6 +33,7 @@ public sealed class ActionButton : Control, IEntityControl
     private bool _beingHovered;
     private bool _depressed;
     private bool _toggled;
+    private bool _selectingTarget;
 
     public BoundKeyFunction? KeyBind
     {
@@ -285,10 +286,12 @@ public sealed class ActionButton : Control, IEntityControl
     public void UpdateIcons()
     {
         UpdateItemIcon();
-        UpdateBackground();
 
         if (Action is not {} action)
         {
+            _buttonBackgroundTexture = Theme.ResolveTexture("SlotBackground");
+            Button.Modulate = new Color(255, 255, 255, 150);
+            UpdateBackground();
             SetActionIcon(null);
             return;
         }
@@ -296,19 +299,26 @@ public sealed class ActionButton : Control, IEntityControl
         _controller ??= UserInterfaceManager.GetUIController<ActionUIController>();
         _spriteSys ??= _entities.System<SpriteSystem>();
         var icon = action.Comp.Icon;
-        if (_controller.SelectingTargetFor == action || action.Comp.Toggled)
+        var active = _controller.SelectingTargetFor == action || action.Comp.Toggled;
+        if (active)
         {
             if (action.Comp.IconOn is {} iconOn)
                 icon = iconOn;
 
-            if (action.Comp.BackgroundOn is {} background)
-                _buttonBackgroundTexture = _spriteSys.Frame0(background);
+            _buttonBackgroundTexture = action.Comp.BackgroundOn is {} background
+                ? _spriteSys.Frame0(background)
+                : Theme.ResolveTexture("SlotBackground");
         }
         else
         {
             _buttonBackgroundTexture = Theme.ResolveTexture("SlotBackground");
         }
 
+        Button.Modulate = active && action.Comp.BackgroundOn != null
+            ? Color.White
+            : new Color(255, 255, 255, 150);
+
+        UpdateBackground();
         SetActionIcon(icon != null ? _spriteSys.Frame0(icon) : null);
     }
 
@@ -338,18 +348,25 @@ public sealed class ActionButton : Control, IEntityControl
     public void UpdateData(EntityUid? actionId, ActionsSystem system)
     {
         Action = system.GetAction(actionId);
+        _controller ??= UserInterfaceManager.GetUIController<ActionUIController>();
+        _toggled = Action?.Comp.Toggled ?? false;
+        _selectingTarget = Action != null && _controller.SelectingTargetFor == Action?.Owner;
 
         Label.Visible = Action != null;
         UpdateIcons();
+        DrawModeChanged();
     }
 
     public void ClearData()
     {
         Action = null;
+        _toggled = false;
+        _selectingTarget = false;
         Cooldown.Visible = false;
         Cooldown.Progress = 1;
         Label.Visible = false;
         UpdateIcons();
+        DrawModeChanged();
     }
 
     protected override void FrameUpdate(FrameEventArgs args)
@@ -365,8 +382,15 @@ public sealed class ActionButton : Control, IEntityControl
         if (action.Cooldown is {} cooldown)
             Cooldown.FromTime(cooldown.Start, cooldown.End);
 
-        if (_toggled != action.Toggled)
+        _controller ??= UserInterfaceManager.GetUIController<ActionUIController>();
+        var selectingTarget = _controller.SelectingTargetFor == Action?.Owner;
+        if (_toggled != action.Toggled || _selectingTarget != selectingTarget)
+        {
             _toggled = action.Toggled;
+            _selectingTarget = selectingTarget;
+            UpdateIcons();
+            DrawModeChanged();
+        }
     }
 
     protected override void MouseEntered()
@@ -430,7 +454,8 @@ public sealed class ActionButton : Control, IEntityControl
         // if it's toggled on, always show the toggled on style (currently same as depressed style)
         if (action.Toggled || _controller.SelectingTargetFor == Action?.Owner)
         {
-            // when there's a toggle sprite, we're showing that sprite instead of highlighting this slot
+            // Show slot highlight when no custom IconOn/BackgroundOn sprite handles active state.
+            HighlightRect.Visible = _beingHovered || (action.IconOn == null && action.BackgroundOn == null);
             SetOnlyStylePseudoClass(action.IconOn != null
                 ? ContainerButton.StylePseudoClassNormal
                 : ContainerButton.StylePseudoClassPressed);
